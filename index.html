@@ -2823,7 +2823,7 @@ function planHTML(steps, progress, fresh) {
   const items = steps.flatMap(s => String(s.text || '').split(/\s*;\s*/)).filter(Boolean).slice(0, 6);
   if (!items.length) return '';
   const done = Math.max(0, Math.min(items.length, progress || 0));
-  return `<div class="chain-row ag-plan-row${fresh ? '' : ' settled'}"><div class="chain-line ag-plan"><b>Plan</b><ul class="ag-steps">` +
+  return `<div class="chain-row ag-plan-row${fresh ? '' : ' settled'}" data-k="plan"><div class="chain-line ag-plan"><b>Plan</b><ul class="ag-steps">` +
     items.map((t, i) => `<li class="${i < done ? 'done' : ''}"><i class="ag-tick">${icon('check')}</i>${esc(t)}</li>`).join('') +
     '</ul></div></div>';
 }
@@ -2832,7 +2832,7 @@ function agentRow(s, i, live, isLast, ctx) {
   // rows already on screen carry .settled in the markup itself, so a repaint cannot
   // flash them back to invisible while a new row slides in
   const cls = s._fresh ? 'chain-row' : 'chain-row settled';
-  const d = '';
+  const d = ` data-k="${esc(s.kind)}#${i}"`;
   if (s.kind === 'think' || s.kind === 'note') {
     const t = cleanThought(s.text);
     if (!t) return '';
@@ -3245,7 +3245,10 @@ function bodyHTML(text, m, live) {
       if (!steps.length) return '';
     }
     const lifted = liftCode(steps);
-    const open = m.chainOpen && m.chainOpen[idx] !== undefined ? !!m.chainOpen[idx] : live;
+    // a box that opened itself while working stays open when the reply lands:
+    // folding it shut at the end looked like the chain blinking out
+    if (live) { m.chainOpen = m.chainOpen || {}; if (m.chainOpen[idx] === undefined) m.chainOpen[idx] = true; }
+    const open = m.chainOpen && m.chainOpen[idx] !== undefined ? !!m.chainOpen[idx] : false;
     const isLast = segs[segs.length - 1] === s;
     // a live chain always shows its live state, wherever it sits in the reply
     const secs = live ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
@@ -3327,6 +3330,38 @@ function closeArtifact() {
   app.classList.remove('art-open');
   // the sidebar returns exactly as it was
   if (app.dataset.sbWasOpen) { app.classList.remove('sb-collapsed'); delete app.dataset.sbWasOpen; }
+}
+
+/* Update the message in place. Text nodes are swapped, but a chain box keeps its DOM:
+   new rows are appended to it, so nothing on screen is destroyed and repainted. */
+function patchChain(oldC, newC) {
+  ['open', 'quiet'].forEach(k => { if (newC.classList.contains(k) && !oldC.classList.contains(k)) oldC.classList.add(k); });
+  const oldHead = oldC.querySelector('.chain-head'), newHead = newC.querySelector('.chain-head');
+  if (oldHead && newHead && oldHead.innerHTML !== newHead.innerHTML) oldHead.innerHTML = newHead.innerHTML;
+  const oldInner = oldC.querySelector('.chain-inner'), newInner = newC.querySelector('.chain-inner');
+  if (!oldInner || !newInner) { oldC.replaceWith(newC); return; }
+  const have = new Map([...oldInner.children].map(c => [c.dataset.k || '', c]));
+  [...newInner.children].forEach(ch => {
+    const key = ch.dataset.k || '';
+    const ex = have.get(key);
+    if (!ex) { oldInner.appendChild(ch); return; }
+    if (ch.classList.contains('ag-tool') && ex.dataset.state !== ch.dataset.state) ex.dataset.state = ch.dataset.state;
+    if (ch.classList.contains('ag-check') && ex.dataset.ok !== ch.dataset.ok) ex.dataset.ok = ch.dataset.ok;
+    if (!ch.classList.contains('settled') && ex.classList.contains('settled')) ex.classList.remove('settled');
+  });
+}
+
+function morphMD(md, html) {
+  const tpl = document.createElement('div');
+  tpl.innerHTML = html;
+  const newKids = [...tpl.children];
+  const oldChain = [...md.children].find(k => k.classList.contains('chain'));
+  const newChain = newKids.find(k => k.classList.contains('chain'));
+  if (!oldChain || !newChain) { md.replaceChildren(...newKids); return; }
+  // the box keeps its DOM and only gains rows; everything else is text, which may change
+  patchChain(oldChain, newChain);
+  [...md.children].forEach(k => { if (k !== oldChain) k.remove(); });
+  newKids.forEach(n => { if (n !== newChain) md.appendChild(n); });
 }
 
 /* Rows that were already on screen do not animate again: only the new one slides in. */
@@ -3476,7 +3511,8 @@ function paintBot(el, chat, m) {
     // Only rebuild when the text or the live state changes, so buttons and selections survive repaints.
     // The live flag matters: a reply that ends on a chain block would otherwise keep its "3s" running header.
     if (live && !md.born) md.born = md.shownText ? $$(BLOCKS, md).map(() => 0) : [];
-    md.innerHTML = bodyHTML(shownText, m, live);
+    const built = bodyHTML(shownText, m, live);
+    if (live && md.childElementCount) morphMD(md, built); else md.innerHTML = built;
     md.shownText = shownText;
     md.shownLive = live;
     md.shownForce = m.forcePaint;
@@ -5726,5 +5762,5 @@ function init() {
 init();
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71cac331cc6651c',t:'MTc5ODU4Nzg2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71cac331cc6651c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71cbf0378f4b92e',t:'MTc5ODU4ODYzNg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71cbf0378f4b92e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
