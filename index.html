@@ -2819,26 +2819,29 @@ const toolName = s => (s.kind === 'run' ? 'run_code' : s.kind === 'search' ? 'se
 const toolArg = s => s.request || s.query || s.file || '';
 const failed = s => /\b(error|failed|fail|traceback|exception|typeerror|syntaxerror|cannot read|not found)\b/i.test(String(s.response || '')) || /exit code [1-9]\d*/i.test(String(s.response || ''));
 
-function planHTML(steps, progress) {
+function planHTML(steps, progress, fresh) {
   const items = steps.flatMap(s => String(s.text || '').split(/\s*;\s*/)).filter(Boolean).slice(0, 6);
   if (!items.length) return '';
   const done = Math.max(0, Math.min(items.length, progress || 0));
-  return `<div class="chain-row ag-plan-row"><div class="chain-line ag-plan"><b>Plan</b><ul class="ag-steps">` +
+  return `<div class="chain-row ag-plan-row${fresh ? '' : ' settled'}"><div class="chain-line ag-plan"><b>Plan</b><ul class="ag-steps">` +
     items.map((t, i) => `<li class="${i < done ? 'done' : ''}"><i class="ag-tick">${icon('check')}</i>${esc(t)}</li>`).join('') +
     '</ul></div></div>';
 }
 
 function agentRow(s, i, live, isLast, ctx) {
-  const d = ` style="--d:${Math.min(9, i) * 0.16}s"`;
+  // rows already on screen carry .settled in the markup itself, so a repaint cannot
+  // flash them back to invisible while a new row slides in
+  const cls = s._fresh ? 'chain-row' : 'chain-row settled';
+  const d = '';
   if (s.kind === 'think' || s.kind === 'note') {
     const t = cleanThought(s.text);
     if (!t) return '';
-    return `<div class="chain-row ag-note"${d}><div class="chain-line">${phIcon('note')}<span class="ag-text">${esc(t)}</span></div></div>`;
+    return `<div class="${cls} ag-note"${d}><div class="chain-line">${phIcon('note')}<span class="ag-text">${esc(t)}</span></div></div>`;
   }
   if (TOOL_KIND.has(s.kind)) {
     const state = live && isLast ? 'running' : failed(s) ? 'fail' : 'ok';
     const out = s.response ? `<pre class="ag-out">${esc(String(s.response).slice(0, 1200))}</pre>` : (state === 'running' ? '' : '<p class="ag-none">No output.</p>');
-    return `<div class="chain-row ag-tool" data-state="${state}"${d}>
+    return `<div class="${cls} ag-tool" data-state="${state}"${d}>
       <button class="chain-line" data-action="chain-row">
         ${phIcon(s.kind)}
         <span class="ag-tool-name">${esc(toolName(s))}</span>
@@ -2850,29 +2853,29 @@ function agentRow(s, i, live, isLast, ctx) {
   }
   if (FILE_KIND.has(s.kind)) {
     const name = s.file ? bareName(s.file) : '';
-    return `<div class="chain-row ag-file"${d}><div class="chain-line">
+    return `<div class="${cls} ag-file"${d}><div class="chain-line">
       ${phIcon(s.kind === 'edit' ? 'edit' : 'create')}
       <span class="ag-text">${esc(s.label || (s.kind === 'edit' ? 'Edited' : 'Wrote'))}</span>
       ${name ? `<span class="chain-chip">${esc(name)}</span>` : ''}</div></div>`;
   }
   if (s.kind === 'verify') {
     const bad = failed(s);
-    return `<div class="chain-row ag-check" data-ok="${bad ? '0' : '1'}"${d}><div class="chain-line">
+    return `<div class="${cls} ag-check" data-ok="${bad ? '0' : '1'}"${d}><div class="chain-line">
       ${phIcon('verify')}<span class="ag-text">${esc(s.label || 'Review: does it answer the request')}</span>
       <span class="ag-verdict">${bad ? 'FAIL' : 'PASS'}</span>
       <span class="ag-state">${bad ? icon('x') : icon('check')}</span></div></div>`;
   }
   if (s.kind === 'present') {
     const many = (ctx && ctx.presentCount) || 1;
-    return `<div class="chain-row ag-file"${d}><div class="chain-line">${phIcon('present')}
+    return `<div class="${cls} ag-file"${d}><div class="chain-line">${phIcon('present')}
       <span class="ag-text">${many > 1 ? `Presented ${many} files` : 'Presented file'}</span>
       ${s.file ? `<span class="chain-chip">${esc(bareName(s.file))}</span>` : ''}</div></div>`;
   }
   if (s.kind === 'ask') {
-    return `<div class="chain-row ag-ask"${d}><div class="chain-line">${phIcon('ask')}<span class="ag-text">${esc(s.text || 'Asked you a question')}</span></div></div>`;
+    return `<div class="${cls} ag-ask"${d}><div class="chain-line">${phIcon('ask')}<span class="ag-text">${esc(s.text || 'Asked you a question')}</span></div></div>`;
   }
   const label = s.label || s.title || s.text || s.kind;
-  return `<div class="chain-row"${d}><div class="chain-line">${phIcon(s.kind)}<span class="ag-text">${esc(String(label).slice(0, 90))}</span>${s.file ? `<span class="chain-chip">${esc(bareName(s.file))}</span>` : ''}</div></div>`;
+  return `<div class="${cls}"${d}><div class="chain-line">${phIcon(s.kind)}<span class="ag-text">${esc(String(label).slice(0, 90))}</span>${s.file ? `<span class="chain-chip">${esc(bareName(s.file))}</span>` : ''}</div></div>`;
 }
 
 function routeRowHTML(ctx) {
@@ -2887,7 +2890,7 @@ function agentBodyHTML(steps, ctx, live) {
   const rest = steps.filter(s => s.kind !== 'plan');
   // the plan ticks itself off as the work lands
   const landed = rest.filter(s => s.kind !== 'think' && s.kind !== 'note').length;
-  const planRow = plan.length ? planHTML(plan, landed) : '';
+  const planRow = plan.length ? planHTML(plan, landed, plan.some(x => x._fresh)) : '';
   const rows = rest.map((s, i) => agentRow(s, i, live, i === rest.length - 1, ctx)).join('');
   const failCount = rest.filter(s => TOOL_KIND.has(s.kind) && failed(s)).length;
   const notice = failCount >= 3
@@ -3238,7 +3241,7 @@ function bodyHTML(text, m, live) {
       // the next row only appears once the one before it has landed
       const show = Math.min(rowsTotal, budget);
       budget -= show;
-      steps = steps.slice(0, show);
+      steps = steps.slice(0, show).map((x, i) => Object.assign({}, x, { _fresh: i === show - 1 }));
       if (!steps.length) return '';
     }
     const lifted = liftCode(steps);
@@ -5722,6 +5725,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71ca597d9160896',t:'MTc5ODU4NzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71ca597d9160896',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71cac331cc6651c',t:'MTc5ODU4Nzg2Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71cac331cc6651c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
