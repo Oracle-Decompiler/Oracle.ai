@@ -257,7 +257,7 @@ button.done svg{animation:popIn .35s cubic-bezier(.2,.9,.3,1.7)}
 .codeblock pre{overflow:auto;padding:14px 16px;font:12.5px/1.7 var(--mono);max-height:460px;tab-size:2}
 .codeblock code{font-family:inherit;overflow-wrap:normal;white-space:pre}
 .tk-c{color:var(--tk-c);font-style:italic}.tk-s{color:var(--tk-s)}.tk-n{color:var(--tk-n)}.tk-k{color:var(--tk-k)}.tk-f{color:var(--tk-f)}.tk-t{color:var(--tk-t)}.tk-a{color:var(--tk-a)}
-.md.streaming>p:last-child::after,.md.streaming>h1:last-child::after,.md.streaming>h2:last-child::after,.md.streaming>h3:last-child::after,.md.streaming>ul:last-child>li:last-child::after,.md.streaming>ol:last-child>li:last-child::after{content:"";display:inline-block;width:7px;height:1em;margin-left:3px;vertical-align:-2px;border-radius:2px;background:var(--strong);animation:blink 1s steps(2,start) infinite}
+.md.streaming>p:last-child::after,.md.streaming>h1:last-child::after,.md.streaming>h2:last-child::after,.md.streaming>h3:last-child::after,.md.streaming>ul:last-child>li:last-child::after,.md.streaming>ol:last-child>li:last-child::after{content:none}
 
 /* ───────── History panel ───────── */
 .drawer{position:fixed;top:0;bottom:0;right:0;z-index:40;width:min(320px,88vw);display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--elev);border-left:1px solid var(--line-2);transform:translateX(102%);visibility:hidden;transition:transform .25s ease,visibility 0s linear .25s}
@@ -998,6 +998,10 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .chain-line{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;font-size:13.5px;line-height:1.45;color:var(--text);text-align:left}
 button.chain-line:hover{background:var(--hover)}
 .chain-line{cursor:default}
+.chain-line .ph{width:14px;height:14px;flex:none;opacity:.5;margin-right:2px}
+.chain-row{animation:rowIn .3s cubic-bezier(.22,.61,.36,1) both}
+.chain-row.settled{animation:none}
+@keyframes rowIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .chain-line .chev{display:flex;color:var(--faint);margin-left:auto}
 .chain-line .chev svg{width:14px;height:14px;transform:rotate(-90deg);transition:transform .2s}
 .chain-row.open>.chain-line .chev svg{transform:none}
@@ -2656,25 +2660,25 @@ const tidyName = t => {
 function chainSummary(steps) {
   const n = k => steps.filter(s => s.kind === k).length;
   const bits = [];
-  if (n('read')) bits.push(`read ${plural(n('read'), 'file')}`);
+  if (n('read')) bits.push(n('read') === 1 ? 'read a file' : `read ${n('read')} files`);
   const ints = [...new Set(steps.filter(s => s.kind === 'integration').map(s => tidyName(s.name)).filter(Boolean))];
   if (ints.length === 1) bits.push(`used ${ints[0]} integration`);
   else if (ints.length > 1) bits.push(`used ${ints.slice(0, 2).join(' and ')}`);
-  if (n('create')) bits.push(`created ${plural(n('create'), 'file')}`);
-  if (n('edit')) bits.push(`edited ${plural(n('edit'), 'file')}`);
+  if (n('create')) bits.push(n('create') === 1 ? 'created a file' : `created ${n('create')} files`);
+  if (n('edit')) bits.push(n('edit') === 1 ? 'edited a file' : `edited ${n('edit')} files`);
   if (n('change')) bits.push('made changes');
   if (n('run')) bits.push(`ran ${plural(n('run'), 'command')}`);
   if (n('search')) bits.push(n('search') === 1 ? 'searched the web' : `searched the web ${n('search')} times`);
   if (n('browse')) bits.push('opened the page');
   if (n('verify')) bits.push(n('verify') === 1 ? 'checked the result' : `checked the result ${n('verify')} times`);
-  if (n('present')) bits.push('presented the file');
+  if (n('present')) bits.push(n('present') === 1 ? 'presented a file' : `presented ${n('present')} files`);
   const tSecs = steps.filter(s => s.kind === 'think').reduce((a, s) => a + (s.secs || Math.max(2, Math.round((s.text || '').length / 20))), 0);
   if (!bits.length && n('note')) bits.push(n('note') === 1 ? 'worked through it' : `worked through ${n('note')} steps`);
   const made = [...new Set(steps.filter(s => s.kind === 'create' && s.file).map(s => s.file))];
   if (made.length === 1 && steps.length <= 3 && steps.every(s => ['create', 'edit', 'verify', 'change', 'present'].includes(s.kind)))
     return `Building ${made[0]}`;
   if (steps.every(s => s.kind === 'present') && steps.length) return steps.length > 1 ? `Presenting ${steps.length} files` : 'Presenting a file';
-  const text = (bits.length > 2 ? [...bits.slice(0, 2), `and ${bits.length - 2} more ${bits.length - 2 === 1 ? 'step' : 'steps'}`] : bits).join(', ')
+  const text = (bits.length > 3 ? [...bits.slice(0, 3), `and ${bits.length - 3} more ${bits.length - 3 === 1 ? 'step' : 'steps'}`] : bits).join(', ')
     || (tSecs ? `thought for ${tSecs}s` : 'Worked');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -2686,10 +2690,14 @@ function chainActivity(steps) {
   return ACTIVITY[last.kind] || 'Working';
 }
 
+const PH = {"think": "M248,124a56.11,56.11,0,0,0-32-50.61V72a48,48,0,0,0-88-26.49A48,48,0,0,0,40,72v1.39a56,56,0,0,0,0,101.2V176a48,48,0,0,0,88,26.49A48,48,0,0,0,216,176v-1.41A56.09,56.09,0,0,0,248,124ZM88,208a32,32,0,0,1-31.81-28.56A55.87,55.87,0,0,0,64,180h8a8,8,0,0,0,0-16H64A40,40,0,0,1,50.67,86.27,8,8,0,0,0,56,78.73V72a32,32,0,0,1,64,0v68.26A47.8,47.8,0,0,0,88,128a8,8,0,0,0,0,16,32,32,0,0,1,0,64Zm104-44h-8a8,8,0,0,0,0,16h8a55.87,55.87,0,0,0,7.81-.56A32,32,0,1,1,168,144a8,8,0,0,0,0-16,47.8,47.8,0,0,0-32,12.26V72a32,32,0,0,1,64,0v6.73a8,8,0,0,0,5.33,7.54A40,40,0,0,1,192,164Zm16-52a8,8,0,0,1-8,8h-4a36,36,0,0,1-36-36V80a8,8,0,0,1,16,0v4a20,20,0,0,0,20,20h4A8,8,0,0,1,208,112ZM60,120H56a8,8,0,0,1,0-16h4A20,20,0,0,0,80,84V80a8,8,0,0,1,16,0v4A36,36,0,0,1,60,120Z", "read": "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z", "create": "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-40-64a8,8,0,0,1-8,8H136v16a8,8,0,0,1-16,0V160H104a8,8,0,0,1,0-16h16V128a8,8,0,0,1,16,0v16h16A8,8,0,0,1,160,152Z", "edit": "M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z", "run": "M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z", "search": "M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z", "verify": "M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z", "present": "M200,64V168a8,8,0,0,1-16,0V83.31L69.66,197.66a8,8,0,0,1-11.32-11.32L172.69,72H88a8,8,0,0,1,0-16H192A8,8,0,0,1,200,64Z", "memory": "M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z", "browse": "M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z", "ask": "M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM128,72c-22.06,0-40,16.15-40,36v4a8,8,0,0,0,16,0v-4c0-11,10.77-20,24-20s24,9,24,20-10.77,20-24,20a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72c18.24-3.35,32-17.9,32-35.28C168,88.15,150.06,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z", "integration": "M237.66,66.34a8,8,0,0,0-11.32,0L192,100.69,155.31,64l34.35-34.34a8,8,0,1,0-11.32-11.32L144,52.69,117.66,26.34a8,8,0,0,0-11.32,11.32L112.69,44l-53,53a40,40,0,0,0,0,56.57l15.71,15.71L26.34,218.34a8,8,0,0,0,11.32,11.32l49.09-49.09,15.71,15.71a40,40,0,0,0,56.57,0l53-53,6.34,6.35a8,8,0,0,0,11.32-11.32L203.31,112l34.35-34.34A8,8,0,0,0,237.66,66.34ZM147.72,185a24,24,0,0,1-33.95,0L71,142.23a24,24,0,0,1,0-33.95l53-53L200.69,132Z", "note": "M229.66,58.34l-32-32a8,8,0,0,0-11.32,0l-96,96A8,8,0,0,0,88,128v32a8,8,0,0,0,8,8h32a8,8,0,0,0,5.66-2.34l96-96A8,8,0,0,0,229.66,58.34ZM124.69,152H104V131.31l64-64L188.69,88ZM200,76.69,179.31,56,192,43.31,212.69,64ZM224,128v80a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32h80a8,8,0,0,1,0,16H48V208H208V128a8,8,0,0,1,16,0Z"};
+const phIcon = k => (PH[k] ? `<svg class="ph" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${PH[k]}"/></svg>` : '');
+
 function chainRowsHTML(steps, ctx) {
+  let curIcon = '';
   const row = (i, inner, detail) => detail
-    ? `<div class="chain-row" data-i="${i}"><button class="chain-line" data-action="chain-row">${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`
-    : `<div class="chain-row" data-i="${i}"><div class="chain-line">${inner}</div></div>`;
+    ? `<div class="chain-row" data-i="${i}"><button class="chain-line" data-action="chain-row">${curIcon}${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`
+    : `<div class="chain-row" data-i="${i}"><div class="chain-line">${curIcon}${inner}</div></div>`;
   const chip = f => (f ? ` <span class="chain-chip">${esc(f)}</span>` : '');
   const clip = t => (t && t.length > 78 ? t.slice(0, 75).trimEnd() + '…' : t);
   const memRows = [];
@@ -2699,6 +2707,7 @@ function chainRowsHTML(steps, ctx) {
     if (past.length) memRows.push(openRow('Recalled memory', `<p class="chain-note">${esc(past.map(c => c.title).join(' · '))}</p>`));
   }
   const body = steps.map((s, i) => {
+    curIcon = phIcon(s.kind);
     if (s.kind === 'think') {
       const t = cleanThought(s.text);
       const secs = s.secs || Math.max(2, Math.round(t.length / 20));
@@ -2720,8 +2729,8 @@ function chainRowsHTML(steps, ctx) {
     if (s.kind === 'present') {
       const many = steps.filter(x => x.kind === 'present').length;
       return many > 1
-        ? `<div class="chain-row" data-i="${i}"><div class="chain-line">Presented ${many} files</div></div>`
-        : `<div class="chain-row" data-i="${i}"><div class="chain-line">Presented file${chip(s.file)}</div></div>`;
+        ? `<div class="chain-row" data-i="${i}"><div class="chain-line">${curIcon}Presented ${many} files</div></div>`
+        : `<div class="chain-row" data-i="${i}"><div class="chain-line">${curIcon}Presented file${chip(s.file)}</div></div>`;
     }
     if (s.kind === 'change') {
       const fields = s.fields.map(f => `<div class="chain-k">${esc(f.k)}</div><pre class="chain-val">${esc(f.v)}</pre>`).join('');
@@ -2731,7 +2740,7 @@ function chainRowsHTML(steps, ctx) {
     if (s.kind === 'read' || s.kind === 'create' || s.kind === 'edit') {
       const def = s.kind === 'read' ? 'Read' : s.kind === 'create' ? 'Created' : 'Edited';
       const label = s.label ? clip(s.label) : def;
-      return `<div class="chain-row" data-i="${i}"><div class="chain-line"><span class="lead">${esc(label)}</span>${chip(s.file)}</div></div>`;
+      return `<div class="chain-row" data-i="${i}"><div class="chain-line">${curIcon}<span class="lead">${esc(label)}</span>${chip(s.file)}</div></div>`;
     }
     return row(i, esc(s.title), `<p class="chain-note">${esc(s.detail || s.title)}</p>`);
   }).join('');
@@ -2773,7 +2782,7 @@ function thoughtRowsHTML(steps, ctx) {
 }
 
 /* a row you can open, with a chevron — only rows that hold something use one */
-const openRow = (inner, detail) => `<div class="chain-row"><button class="chain-line" data-action="chain-row">${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`;
+const openRow = (inner, detail, kind) => `<div class="chain-row"><button class="chain-line" data-action="chain-row">${phIcon(kind || 'memory')}${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`;
 
 /* Claude keeps a live state in the header — Mulling, Working, Wrangling — then reports what it did. */
 const LIVE_WORDS = ['Thinking', 'Contemplating', 'Figuring', 'Crystallizing', 'Triangulating', 'Weighting', 'Honing', 'Mulling',
@@ -3213,8 +3222,27 @@ function closeArtifact() {
   if (app.dataset.sbWasOpen) { app.classList.remove('sb-collapsed'); delete app.dataset.sbWasOpen; }
 }
 
+/* Rows that were already on screen do not animate again: only the new one slides in. */
+function settleRows(md, m) {
+  const chains = [...md.querySelectorAll('.chain')];
+  const prev = m.settled || [];
+  chains.forEach((c, i) => {
+    const was = prev[i] || 0;
+    [...c.querySelectorAll('.chain-row')].forEach((r, j) => { if (j < was) r.classList.add('settled'); });
+  });
+  m.settled = chains.map(c => c.querySelectorAll('.chain-row').length);
+}
+
 function paintBot(el, chat, m) {
   const live = running.get(chat.id)?.msgId === m.id;
+  if (live) {
+    // chunks arrive faster than a big reply can be painted: paint at most every 110ms
+    if (m.paintAt && Date.now() - m.paintAt < 110) {
+      if (!m.repaintTimer) m.repaintTimer = setTimeout(() => { m.repaintTimer = 0; refreshBot(chat, m); }, 115);
+      return;
+    }
+    m.paintAt = Date.now();
+  }
   const text = live ? closeOpenMarks(m.content.slice(0, reveal.get(m.id) || 0)) : m.content;
   if (!live && el.classList.contains('live')) {
     // just finished: the buttons under the reply pop in
@@ -3281,12 +3309,13 @@ function paintBot(el, chat, m) {
     }
     if (shownText === text && rows && live && (m.rowTick || 1) <= rows) shownText = m.content.slice(0, tail);
   }
-  // the clock keeps moving even while the model is silent: nothing looks frozen
+  // the clock keeps moving even while the model is silent — a two-node edit, not a repaint
   if (live && !m.heartbeat) {
     m.heartbeat = setInterval(() => {
-      if (running.get(chat.id)?.msgId === m.id) refreshBot(chat, m);
-      else { clearInterval(m.heartbeat); m.heartbeat = 0; }
-    }, 700);
+      if (running.get(chat.id)?.msgId !== m.id) { clearInterval(m.heartbeat); m.heartbeat = 0; return; }
+      const secs = String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000)));
+      el.querySelectorAll('.chain-head .dur.live').forEach(d => { if (d.textContent !== secs + 's') d.textContent = secs + 's'; });
+    }, 600);
   }
   if (!live && m.heartbeat) { clearInterval(m.heartbeat); m.heartbeat = 0; }
   const artsEl = $('.arts', el);
@@ -3315,6 +3344,7 @@ function paintBot(el, chat, m) {
     md.shownLive = live;
     md.shownHTML = null;
     if (live) growBlocks(md);
+    settleRows(md, m);
   }
   if (!live) md.born = null;
   const isLast = chat.messages[chat.messages.length - 1] === m;
@@ -5557,6 +5587,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717ef4f5e892c57',t:'MTc5ODUzODE4Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717ef4f5e892c57',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717fe4738619d22',t:'MTc5ODUzODc5OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717fe4738619d22',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
