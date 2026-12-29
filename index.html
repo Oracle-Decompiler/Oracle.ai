@@ -983,8 +983,12 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .chain-head .chev{display:flex;transition:transform .2s}
 .chain-head .chev svg{width:15px;height:15px;transform:rotate(-90deg)}
 .chain.open .chain-head .chev svg{transform:none}
-.chain-body{display:none;border:1px solid var(--line-2);border-radius:12px;overflow:hidden;margin-top:6px;background:var(--panel)}
-.chain.open .chain-body{display:block}
+.chain-body{display:grid;grid-template-rows:0fr;opacity:0;overflow:hidden;border:0 solid var(--line-2);border-radius:12px;margin-top:0;background:var(--panel);
+  transition:grid-template-rows .3s cubic-bezier(.32,.72,0,1),opacity .22s ease,margin-top .3s ease}
+.chain-inner{min-height:0;overflow:hidden}
+.chain.open .chain-body{grid-template-rows:1fr;opacity:1;border-width:1px;margin-top:6px}
+.chain.open .chain-inner{animation:unfold .32s cubic-bezier(.32,.72,0,1) both}
+@keyframes unfold{from{opacity:.35;transform:translateY(-5px)}to{opacity:1;transform:none}}
 .chain-row{border-top:1px solid var(--line)}
 .chain-row:first-child{border-top:0}
 .chain-line{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;font-size:13.5px;line-height:1.45;color:var(--text);text-align:left}
@@ -992,8 +996,9 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .chain-line .chev{display:flex;color:var(--faint);margin-left:auto}
 .chain-line .chev svg{width:14px;height:14px;transform:rotate(-90deg);transition:transform .2s}
 .chain-row.open>.chain-line .chev svg{transform:none}
-.chain-detail{display:none;padding:2px 12px 12px}
-.chain-row.open>.chain-detail{display:block}
+.chain-detail{display:grid;grid-template-rows:0fr;opacity:0;padding:0 12px;transition:grid-template-rows .28s cubic-bezier(.32,.72,0,1),opacity .2s ease,padding .28s ease}
+.chain-detail-in{min-height:0;overflow:hidden}
+.chain-row.open>.chain-detail{grid-template-rows:1fr;opacity:1;padding:2px 12px 12px}
 /* the expanded run row: one terminal card — label, then the command, then its stdout */
 .chain-term{margin:2px 0;border:1px solid var(--line-2);border-radius:10px;overflow:hidden;background:var(--bg-2,var(--bg))}
 .chain-term-head{display:flex;align-items:center;gap:6px;padding:7px 11px;font-size:12px;color:var(--muted);background:var(--hover);border-bottom:1px solid var(--line-2)}
@@ -2658,7 +2663,7 @@ function chainActivity(steps) {
 
 function chainRowsHTML(steps) {
   const row = (i, inner, detail) => detail
-    ? `<div class="chain-row" data-i="${i}"><button class="chain-line" data-action="chain-row">${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail">${detail}</div></div>`
+    ? `<div class="chain-row" data-i="${i}"><button class="chain-line" data-action="chain-row">${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`
     : `<div class="chain-row" data-i="${i}"><div class="chain-line">${inner}</div></div>`;
   const chip = f => (f ? ` <span class="chain-chip">${esc(f)}</span>` : '');
   const clip = t => (t && t.length > 78 ? t.slice(0, 75).trimEnd() + '…' : t);
@@ -2699,7 +2704,7 @@ function chainHTML(steps, open, live = '') {
     ? `${esc(chainActivity(steps))}<span class="dur">${esc(live)}s</span>`
     : esc(chainSummary(steps));
   return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${head}<i class="chev">${icon('chevron')}</i></button>
-    <div class="chain-body">${chainRowsHTML(steps)}</div>`;
+    <div class="chain-body"><div class="chain-inner">${chainRowsHTML(steps)}</div></div>`;
 }
 
 // Split a reply into text / chain segments so several chains can be shown in order.
@@ -2778,8 +2783,54 @@ function renderSegment(text, m, live) {
   return out + renderMarkdown(text.slice(last));
 }
 
+/* Blank-line paragraphs, but never inside a code fence. */
+function paragraphs(str) {
+  const parts = [], buf = [];
+  let fences = 0;
+  for (const line of String(str).split('\n')) {
+    if (/^\s*```/.test(line)) fences++;
+    if (!line.trim() && fences % 2 === 0) {
+      if (buf.length) { parts.push(buf.join('\n')); buf.length = 0; }
+    } else buf.push(line);
+  }
+  if (buf.length) parts.push(buf.join('\n'));
+  return parts;
+}
+
+/* A long reply is one chain in the model's own writing, but the work happens in stages.
+   Like Claude, the chain is broken up and followed by another one after each stretch
+   of text: text → chain → text → chain … */
+const W_ANALYSIS = /^(think|note|plan|search|web|browse|open|read|ask|question)$/;
+function weaveChains(raw) {
+  const segs = splitBody(raw || '');
+  const chainSegs = segs.filter(s => s.type === 'chain');
+  if (chainSegs.length !== 1) return raw;
+  const lines = chainSegs[0].block.split('\n').map(l => l.trim()).filter(l => l && l.includes('|') && !l.startsWith('#'));
+  if (lines.length < 5) return raw;
+  const verb = l => l.split('|')[0].trim().toLowerCase();
+  let head = 0;
+  while (head < lines.length && W_ANALYSIS.test(verb(lines[head]))) head++;
+  if (!head) head = 1;
+  const first = lines.slice(0, head);
+  const rest = lines.slice(head);
+  const hit = new RegExp(CHAIN_RE.source).exec(raw);
+  if (!hit || rest.length < 2) return raw;
+  const post = raw.slice(hit.index + hit[0].length);
+  const paras = paragraphs(post);
+  if (paras.length < 2) return raw;
+  const n = Math.min(paras.length, Math.max(2, Math.min(4, Math.ceil(rest.length / 2))));
+  const per = Math.ceil(rest.length / n);
+  const groups = [];
+  for (let i = 0; i < rest.length; i += per) groups.push(rest.slice(i, i + per));
+  const fence = ls => '```chain\n' + ls.join('\n') + '\n```';
+  const body = paras.map((para, i) => (i < groups.length ? `${para}\n\n${fence(groups[i])}` : para)).join('\n\n');
+  return raw.slice(0, hit.index) + fence(first) + '\n\n' + body;
+}
+
 function bodyHTML(text, m, live) {
-  const segs = splitBody(text || '');
+  // while a reply streams it stays as written; once it lands, the work is woven through it
+  const woven = live ? text : weaveChains(text);
+  const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
     const top = (m.chain && m.chain.length)
@@ -2827,7 +2878,8 @@ function bodyHTML(text, m, live) {
   if (!tail) return html;
   // the second half: what the reply did, drawn under its words
   const rest = tail.steps.slice(tail.at);
-  const open2 = !!(m.chainOpen && m.chainOpen[chainNo + 1]);
+  // the work chain opens itself: text first, then the full chain with every step listed
+  const open2 = !(m.chainOpen && m.chainOpen[chainNo + 1] === false);
   return html + `<div class="chain${open2 ? ' open' : ''}" data-ci="${chainNo + 1}">${chainHTML(rest, open2)}</div>`;
 }
 
@@ -5206,6 +5258,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71616107f3b9894',t:'MTc5ODUxODgwMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71616107f3b9894',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a716240c986da0f7',t:'MTc5ODUxOTM3NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a716240c986da0f7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
