@@ -991,6 +991,11 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .chain-head.static{color:var(--muted);cursor:default;pointer-events:none;padding-left:2px}
 .chain.open .chain-inner{animation:unfold .32s cubic-bezier(.32,.72,0,1) both}
 @keyframes unfold{from{opacity:.35;transform:translateY(-5px)}to{opacity:1;transform:none}}
+.chain-body.quiet{border:0;background:none;margin-top:2px}
+.chain-body.quiet .chain-row{border-top:0}
+.chain-body.quiet .chain-line{padding:3px 2px}
+.chain-body.quiet .thought-dur{padding-bottom:6px}
+.chain-body.quiet .thought-line{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
 .chain-row{border-top:1px solid var(--line)}
 .chain-row:first-child{border-top:0}
 .thought-dur{color:var(--faint);font-size:12.5px;padding-bottom:4px}
@@ -999,7 +1004,7 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 button.chain-line:hover{background:var(--hover)}
 .chain-line{cursor:default}
 .chain-line .ph{width:14px;height:14px;flex:none;opacity:.5;margin-right:2px}
-.chain-row{animation:rowIn .3s cubic-bezier(.22,.61,.36,1) both}
+.chain-row{animation:rowIn .34s cubic-bezier(.22,.61,.36,1) both;animation-delay:var(--d,0s)}
 .chain-row.settled{animation:none}
 @keyframes rowIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .chain-line .chev{display:flex;color:var(--faint);margin-left:auto}
@@ -2297,7 +2302,7 @@ function send(textOverride) {
 
 function reply(chat) {
   const bot = { id: uid(), role: 'assistant', content: '', reasoning: '', created: Date.now(),
-    verb: LIVE_WORDS[Math.floor(Math.random() * LIVE_WORDS.length)] };
+    verb: LIVE_WORDS[Math.floor(Math.random() * LIVE_WORDS.length)], order: {}, batchCount: 0 };
   chat.messages.push(bot);
   chat.updated = Date.now();
   saveChats();
@@ -2693,11 +2698,13 @@ function chainActivity(steps) {
 const PH = {"think": "M248,124a56.11,56.11,0,0,0-32-50.61V72a48,48,0,0,0-88-26.49A48,48,0,0,0,40,72v1.39a56,56,0,0,0,0,101.2V176a48,48,0,0,0,88,26.49A48,48,0,0,0,216,176v-1.41A56.09,56.09,0,0,0,248,124ZM88,208a32,32,0,0,1-31.81-28.56A55.87,55.87,0,0,0,64,180h8a8,8,0,0,0,0-16H64A40,40,0,0,1,50.67,86.27,8,8,0,0,0,56,78.73V72a32,32,0,0,1,64,0v68.26A47.8,47.8,0,0,0,88,128a8,8,0,0,0,0,16,32,32,0,0,1,0,64Zm104-44h-8a8,8,0,0,0,0,16h8a55.87,55.87,0,0,0,7.81-.56A32,32,0,1,1,168,144a8,8,0,0,0,0-16,47.8,47.8,0,0,0-32,12.26V72a32,32,0,0,1,64,0v6.73a8,8,0,0,0,5.33,7.54A40,40,0,0,1,192,164Zm16-52a8,8,0,0,1-8,8h-4a36,36,0,0,1-36-36V80a8,8,0,0,1,16,0v4a20,20,0,0,0,20,20h4A8,8,0,0,1,208,112ZM60,120H56a8,8,0,0,1,0-16h4A20,20,0,0,0,80,84V80a8,8,0,0,1,16,0v4A36,36,0,0,1,60,120Z", "read": "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z", "create": "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-40-64a8,8,0,0,1-8,8H136v16a8,8,0,0,1-16,0V160H104a8,8,0,0,1,0-16h16V128a8,8,0,0,1,16,0v16h16A8,8,0,0,1,160,152Z", "edit": "M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z", "run": "M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z", "search": "M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z", "verify": "M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z", "present": "M200,64V168a8,8,0,0,1-16,0V83.31L69.66,197.66a8,8,0,0,1-11.32-11.32L172.69,72H88a8,8,0,0,1,0-16H192A8,8,0,0,1,200,64Z", "memory": "M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z", "browse": "M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z", "ask": "M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM128,72c-22.06,0-40,16.15-40,36v4a8,8,0,0,0,16,0v-4c0-11,10.77-20,24-20s24,9,24,20-10.77,20-24,20a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72c18.24-3.35,32-17.9,32-35.28C168,88.15,150.06,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z", "integration": "M237.66,66.34a8,8,0,0,0-11.32,0L192,100.69,155.31,64l34.35-34.34a8,8,0,1,0-11.32-11.32L144,52.69,117.66,26.34a8,8,0,0,0-11.32,11.32L112.69,44l-53,53a40,40,0,0,0,0,56.57l15.71,15.71L26.34,218.34a8,8,0,0,0,11.32,11.32l49.09-49.09,15.71,15.71a40,40,0,0,0,56.57,0l53-53,6.34,6.35a8,8,0,0,0,11.32-11.32L203.31,112l34.35-34.34A8,8,0,0,0,237.66,66.34ZM147.72,185a24,24,0,0,1-33.95,0L71,142.23a24,24,0,0,1,0-33.95l53-53L200.69,132Z", "note": "M229.66,58.34l-32-32a8,8,0,0,0-11.32,0l-96,96A8,8,0,0,0,88,128v32a8,8,0,0,0,8,8h32a8,8,0,0,0,5.66-2.34l96-96A8,8,0,0,0,229.66,58.34ZM124.69,152H104V131.31l64-64L188.69,88ZM200,76.69,179.31,56,192,43.31,212.69,64ZM224,128v80a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32h80a8,8,0,0,1,0,16H48V208H208V128a8,8,0,0,1,16,0Z"};
 const phIcon = k => (PH[k] ? `<svg class="ph" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${PH[k]}"/></svg>` : '');
 
+let ROW_I = 0;
+const dstyle = () => ` style="--d:${Math.min(9, ROW_I) * 0.16}s"`;
 function chainRowsHTML(steps, ctx) {
   let curIcon = '';
   const row = (i, inner, detail) => detail
-    ? `<div class="chain-row" data-i="${i}"><button class="chain-line" data-action="chain-row">${curIcon}${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`
-    : `<div class="chain-row" data-i="${i}"><div class="chain-line">${curIcon}${inner}</div></div>`;
+    ? `<div class="chain-row" data-i="${i}"${dstyle()}><button class="chain-line" data-action="chain-row">${curIcon}${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`
+    : `<div class="chain-row" data-i="${i}"${dstyle()}><div class="chain-line">${curIcon}${inner}</div></div>`;
   const chip = f => (f ? ` <span class="chain-chip">${esc(f)}</span>` : '');
   const clip = t => (t && t.length > 78 ? t.slice(0, 75).trimEnd() + '…' : t);
   const memRows = [];
@@ -2708,6 +2715,7 @@ function chainRowsHTML(steps, ctx) {
   }
   const body = steps.map((s, i) => {
     curIcon = phIcon(s.kind);
+    ROW_I = i;
     if (s.kind === 'think') {
       const t = cleanThought(s.text);
       const secs = s.secs || Math.max(2, Math.round(t.length / 20));
@@ -2773,10 +2781,10 @@ const thinkSecs = steps => steps.filter(s => s.kind === 'think')
 /* Thoughts are somewhere to read, not a control: plain lines, nothing to click. */
 function thoughtRowsHTML(steps, ctx) {
   const secs = thinkSecs(steps) || 2;
-  const rows = [`<div class="chain-row"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>`];
+  const rows = [`<div class="chain-row" style="--d:0s"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>`];
   for (const st of steps) {
     const t = cleanThought(st.text).replace(/\s+/g, ' ').trim();
-    if (t) rows.push(`<div class="chain-row"><div class="chain-line thought-line">${esc(t)}</div></div>`);
+    if (t) rows.push(`<div class="chain-row" style="--d:${Math.min(9, rows.length - 1) * 0.16}s"><div class="chain-line thought-line" title="${esc(t)}">${esc(t)}</div></div>`);
   }
   return rows.join('');
 }
@@ -2811,16 +2819,14 @@ function thoughtHead(steps, ctx) {
   const reason = String((ctx && ctx.m && ctx.m.reasoning) || '').replace(/\s+/g, ' ').trim();
   const pool = lines.concat(reason ? reason.split(/(?<=[.!?])\s+/).filter(Boolean) : []);
   if (!pool.length) return '';
-  // Claude names the thought after where it landed: the last gerund line wins
-  for (let i = pool.length - 1; i >= 0; i--) {
-    if (isGerundLine(pool[i])) {
-      const t = cleanThought(pool[i]).replace(/[.!?]+$/, '');
-      return t.length > 58 ? t.slice(0, 55).trimEnd() + '…' : t;
-    }
-  }
-  const last = pool[pool.length - 1];
-  const g = gerundize(last);
-  return g.length > 58 ? g.slice(0, 55).trimEnd() + '…' : g;
+  // a usable title is a short gerund line and nothing else — no colons, no dashes,
+  // no sentence that has to be cut with a "…" to fit
+  const usable = t => {
+    const x = cleanThought(t).replace(/[.!?]+$/, '');
+    return x.length >= 12 && x.length <= 52 && !/[:;\-–—]/.test(x) && !/\b(typically|involves|means|the user|i should)\b/i.test(x) && isGerundLine(x);
+  };
+  for (let i = pool.length - 1; i >= 0; i--) if (usable(pool[i])) return cleanThought(pool[i]).replace(/[.!?]+$/, '');
+  return '';
 }
 
 function tookWords(ms) {
@@ -2835,12 +2841,12 @@ function chainHTML(steps, open, live = '', thoughts, ctx) {
   const quiet = thoughts || steps.every(s => s.kind === 'think' || s.kind === 'note');
   const liveTag = live !== '' ? ` <span class="dur live">${esc(live)}s</span>` : '';
   if (quiet) {
-    // named after what it was weighing, collapsed, waiting for a click
+    // "Mulling 12s": one of the sixteen, never a sentence chopped in half
     const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
     const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
-    const title = thoughtHead(steps, ctx) || liveWord(ctx && ctx.m);
-    return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${esc(title)}${live !== '' ? liveTag : ' ' + dur}<i class="chev">${icon('chevron')}</i></button>
-      <div class="chain-body"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
+    const verb = liveWord(ctx && ctx.m);
+    return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${esc(verb)}${live !== '' ? liveTag : ' ' + dur}<i class="chev">${icon('chevron')}</i></button>
+      <div class="chain-body quiet"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
   }
   const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms ? ctx.m.meta.ms : 0;
   const sum = chainSummary(steps);
@@ -3084,6 +3090,10 @@ function chainCtx(m) {
   return { chat, ask, file, m };
 }
 
+/* Every row gets an arrival number the first time it is seen, and rows are revealed
+   by that number — so a batch that lands late still appears one at a time. */
+const rowKey = s => `${s.kind}|${s.file || ''}|${String(s.text || s.query || s.request || s.label || s.title || '').slice(0, 48)}`;
+
 function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
   const artName0 = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
@@ -3092,7 +3102,15 @@ function bodyHTML(text, m, live) {
   const fences = ((text || '').match(/```/g) || []).length;
   const midFence = fences % 2 === 1;
   const skipWeave = live && (midFence || (text || '').length > 6000);
-  const woven = skipWeave ? text : weaveChains(text, synthChain(m), artName0, (m && m.reasoning) || '');
+  let woven = skipWeave ? text : weaveChains(text, synthChain(m), artName0, (m && m.reasoning) || '');
+  // while it streams there may be only the model's own chain block: the thoughts still
+  // belong on top of the reply, so they are put there straight away
+  const firstSegs = splitBody(woven || '');
+  const anyThink = firstSegs.filter(x => x.type === 'chain').some(x => parseChainSteps(x.block).some(st => st.kind === 'think'));
+  if (live && firstSegs.some(x => x.type === 'chain') && !anyThink) {
+    const said = reasoningSteps(m);
+    if (said.length) woven = '```chain\n' + said.map(x => `think | ${String(x.text).replace(/\|/g, ' ')}`).join('\n') + '\n```\n\n' + woven;
+  }
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
@@ -3131,12 +3149,7 @@ function bodyHTML(text, m, live) {
     // reasoning never invents rows here: if it belonged in the chain, the weave put it there
     if (!steps.length) return '';
     const rowsTotal = steps.length;
-    if (live) {
-      const show = Math.max(0, Math.min(rowsTotal, budget));
-      budget -= rowsTotal;
-      if (!show) return '';
-      steps = steps.slice(0, show);
-    }
+    if (live && !steps.length) return '';
     const lifted = liftCode(steps);
     const open = m.chainOpen && m.chainOpen[idx] !== undefined ? !!m.chainOpen[idx] : live;
     const isLast = segs[segs.length - 1] === s;
@@ -3292,22 +3305,24 @@ function paintBot(el, chat, m) {
   // The chain lands first, one row at a time; the words after it wait their turn.
   let shownText = text;
   const tail = m.content ? chainEnd(m.content) : 0;
-  if (m.content && tail && m.content.length > tail) {
-    const chainSegs = splitBody(m.content).filter(x => x.type === 'chain');
-    const rows = chainSegs.length ? parseChainSteps(chainSegs[chainSegs.length - 1].block).length : 0;
-    // one row every 400ms, and the prose waits until the last row has landed
-    const STEP = 400;
-    if (rows) {
-      if (!m.rowTick) m.rowTick = 1;
-      if (live && m.rowTick < 40 && !m.rowTimer) {
-        m.rowTimer = setTimeout(() => {
-          m.rowTimer = 0;
-          m.rowTick = (m.rowTick || 1) + 1;
-          refreshBot(chat, m);
-        }, STEP);
-      }
+  // thoughts land one at a time too, before any text has been written
+  const liveRows = () => {
+    const chainRows = splitBody(m.content || '').filter(x => x.type === 'chain').reduce((n, x) => n + parseChainSteps(x.block).length, 0);
+    return chainRows + (m.reasoning ? reasoningSteps(m).length + 1 : 0);
+  };
+  // one row lands every 400ms — thoughts first, then the work — and the prose waits
+  if (live) {
+    if (!m.rowTick) m.rowTick = 1;
+    if (m.rowTick < liveRows() + 1 && !m.rowTimer) {
+      m.rowTimer = setTimeout(() => {
+        m.rowTimer = 0;
+        m.rowTick = (m.rowTick || 1) + 1;
+        refreshBot(chat, m);
+      }, 400);
     }
-    if (shownText === text && rows && live && (m.rowTick || 1) <= rows) shownText = m.content.slice(0, tail);
+  }
+  if (m.content && tail && m.content.length > tail) {
+    if (shownText === text && live && (m.rowTick || 1) <= liveRows()) shownText = m.content.slice(0, tail);
   }
   // the clock keeps moving even while the model is silent — a two-node edit, not a repaint
   if (live && !m.heartbeat) {
@@ -3318,6 +3333,7 @@ function paintBot(el, chat, m) {
     }, 600);
   }
   if (!live && m.heartbeat) { clearInterval(m.heartbeat); m.heartbeat = 0; }
+
   const artsEl = $('.arts', el);
   if (artsEl) {
     // a file the reply named ("README") names its card, even if the fence had no name
@@ -5588,5 +5604,5 @@ function init() {
 init();
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717fe4738619d22',t:'MTc5ODUzODc5OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717fe4738619d22',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71818498ea1435a',t:'MTc5ODUzOTg2NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71818498ea1435a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
