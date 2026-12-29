@@ -987,6 +987,8 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
   transition:grid-template-rows .3s cubic-bezier(.32,.72,0,1),opacity .22s ease,margin-top .3s ease}
 .chain-inner{min-height:0;overflow:hidden}
 .chain.open .chain-body{grid-template-rows:1fr;opacity:1;border-width:1px;margin-top:6px}
+.chain-body.static{grid-template-rows:1fr;opacity:1;border-width:1px;margin-top:6px}
+.chain-head.static{color:var(--muted);cursor:default;pointer-events:none;padding-left:2px}
 .chain.open .chain-inner{animation:unfold .32s cubic-bezier(.32,.72,0,1) both}
 @keyframes unfold{from{opacity:.35;transform:translateY(-5px)}to{opacity:1;transform:none}}
 .chain-row{border-top:1px solid var(--line)}
@@ -1917,7 +1919,7 @@ function systemPrompt() {
       high: 'Think harder: outline first, then build, check your work, then answer.',
       extra: 'Work thoroughly: plan, build, check the result, then present the file. Long builds are welcome.',
       max: 'You are the strongest model available for this task. Slow down, reason the whole problem through, then build a complete, production-quality result — multiple files if it helps, checked for errors before you present it. Take as many steps as the work needs.' })[effortKey()]}`,
-    state.settings.smartChain !== false && 'Show your work as you go, with one or more fenced chain blocks (use a new block each time the work changes stage, then keep writing):\n```chain\nread | SKILL.md | Read the design guidance\nintegration | Claude Docs\nthink | Settled the layout | Two cards, one side panel.\nnote | Picking the spacing | Tight, Claude-like gaps.\nrun | python3 -c "print(39*34)" | 1326\nsearch | react 19 use hook | Found the docs page.\ncreate | App.jsx | the React component\nedit | styles.css | tightened the spacing\nchange | Name | Chain Style Design\nchange | Markdown | # Chain Style Design\npresent | App.jsx\n```\nLine types: think, read, create, edit, present, run, search, integration, change, note. Open with a think line whenever you reasoned something out, so the chain starts with Thought for Ns and is not only file steps. 2 to 5 lines per block, only steps that mattered. For a long answer, write a SHORT chain block, then a paragraph of text, then another chain block, then more text — text, chain, text, chain, all the way down the reply, so each stretch of writing is followed by the steps that go with it. Three to six blocks in a long answer, one or two lines each. More verbs: verify | the page renders correctly | No console errors, browse | the docs page | Found the API shape, fix | app.js | Fixed the listener, ask | Do you want dark mode too. The app draws each block as its own chain and hides the block.',
+    state.settings.smartChain !== false && 'Show your work as you go, with one or more fenced chain blocks (use a new block each time the work changes stage, then keep writing):\n```chain\nread | SKILL.md | Read the design guidance\nintegration | Claude Docs\nthink | Settled the layout | Two cards, one side panel.\nnote | Picking the spacing | Tight, Claude-like gaps.\nrun | python3 -c "print(39*34)" | 1326\nsearch | react 19 use hook | Found the docs page.\ncreate | App.jsx | the React component\nedit | styles.css | tightened the spacing\nchange | Name | Chain Style Design\nchange | Markdown | # Chain Style Design\npresent | App.jsx\n```\nLine types: think, read, create, edit, present, run, search, integration, change, note. Open with a think line whenever you reasoned something out, so the chain starts with Thought for Ns and is not only file steps. 2 to 5 lines per block, only steps that mattered. Prompt chaining: never do a complex job in one pass. Break it into sequential steps and run them in order, letting each step teach the next — outline, build the first piece, check it against the brief, fix what is weak, then continue. Each step gets its own short chain block, and a step is only finished once you have checked it. For a long answer, write a SHORT chain block, then a paragraph of text, then another chain block, then more text — text, chain, text, chain, all the way down the reply, so each stretch of writing is followed by the steps that go with it. Three to six blocks in a long answer, one or two lines each. More verbs: verify | the page renders correctly | No console errors, browse | the docs page | Found the API shape, fix | app.js | Fixed the listener, ask | Do you want dark mode too. The app draws each block as its own chain and hides the block.',
     state.settings.memory !== false && (() => {
       const past = state.chats.filter(c => c.messages.length).slice(0, 3).map(c => c.title);
       return past.length ? `Memory is on. Recent chats on this device: ${past.join('; ')}.` : 'Memory is on.';
@@ -2722,7 +2724,7 @@ function thoughtTitle(steps) {
   const src = (steps.find(s => s.kind === 'think' && s.text) || steps.find(s => s.text) || {});
   const line = String(src.text || '').replace(/\s+/g, ' ').trim();
   if (!line) return '';
-  const cut = line.split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, '').trim();
+  const cut = line.split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, '').replace(/\s*[—–-]+\s*$/, '').trim();
   const short = cut.length > 62 ? cut.slice(0, 59).trimEnd() + '…' : cut;
   return short.charAt(0).toUpperCase() + short.slice(1);
 }
@@ -2744,6 +2746,11 @@ function thoughtRowsHTML(steps) {
 function chainHTML(steps, open, live = '', thoughts) {
   if (!steps || !steps.length) return '';
   const quiet = thoughts || steps.every(s => s.kind === 'think' || s.kind === 'note');
+  if (quiet) {
+    // direct, not foldable: the title, then what it thought, always in view
+    return `<div class="chain-head static">${esc(thoughtTitle(steps) || `Thought for ${thinkSecs(steps) || 2}s`)}</div>
+      <div class="chain-body static"><div class="chain-inner">${thoughtRowsHTML(steps)}</div></div>`;
+  }
   const head = quiet
     ? esc(thoughtTitle(steps) || `Thought for ${thinkSecs(steps) || 2}s`)
     : live !== ''
@@ -2978,6 +2985,14 @@ function liftCode(steps) {
   return out;
 }
 
+/* The model's own reasoning, cut into short lines for the thought chain. */
+function reasoningSteps(m) {
+  const raw = String((m && m.reasoning) || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return [];
+  const parts = raw.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 4);
+  return parts.map(t => ({ kind: 'think', text: t.length > 160 ? t.slice(0, 157).trimEnd() + '…' : t, secs: 0 }));
+}
+
 function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
   const artName0 = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
@@ -2985,8 +3000,9 @@ function bodyHTML(text, m, live) {
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
-    const top = (m.chain && m.chain.length)
-      ? `<div class="chain${m.chainOpen && m.chainOpen[0] ? ' open' : ''}" data-ci="0">${chainHTML(m.chain, !!(m.chainOpen && m.chainOpen[0]))}</div>`
+    const thoughts = (m.chain && m.chain.length) ? m.chain : reasoningSteps(m);
+    const top = thoughts.length
+      ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true)}</div>`
       : '';
     return top + renderSegment(segs.map(x => x.text || '').join(''), m, live);
   }
@@ -3016,14 +3032,16 @@ function bodyHTML(text, m, live) {
     let steps = parseChainSteps(s.block);
     // the model's reasoning joins the chain's own Thought row
     if (idx === 0 && m.reasoning) {
-      const th = steps.find(x => x.kind === 'think');
-      if (th) th.text = [th.text, m.reasoning].filter(Boolean).join(' — ');
-      else steps.unshift({ kind: 'think', text: m.reasoning, secs: 0 });
+      // the model's reasoning becomes its own lines, never a run-on appended to one
+      const extra = reasoningSteps(m).filter(x => !steps.some(y => y.kind === 'think' && (y.text || '').trim() === x.text.trim()));
+      const at = steps.findIndex(x => x.kind === 'think');
+      if (at < 0) steps.unshift(...extra);
+      else steps.splice(at + steps.filter(x => x.kind === 'think').length, 0, ...extra);
     }
     if (segIdx === lastChainIdx) steps = steps.slice(0, rowBudget(steps));
     if (tail && segIdx === onlyChain) steps = steps.slice(0, tail.at);
     const lifted = liftCode(steps);
-    const open = !!(m.chainOpen && m.chainOpen[idx]);
+    const open = !!(m.chainOpen && m.chainOpen[idx]) || steps.every(x => x.kind === 'think' || x.kind === 'note');
     const isLast = segs[segs.length - 1] === s;
     const secs = live && isLast ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
     const codeOut = lifted.map(c => codeBlock(c.code, c.lang, true)).join('');
@@ -3126,9 +3144,9 @@ function paintBot(el, chat, m) {
     }
   }
   const think = $('.think', el);
-  // a reply that carries its own chain already has a Thought row — one Thought header, not two
-  const hasChainBlock = /```[ \t]*chain/i.test(m.content || '');
-  think.hidden = !m.reasoning || hasChainBlock;
+  // the separate Thinking panel is gone: thoughts are drawn in the chain itself
+  const hasChainBlock = true;
+  think.hidden = true;
   if (m.reasoning && !hasChainBlock) {
     const thinking = live && !m.content;
     const ms = m.meta?.thinkMs || m.thought;
@@ -5448,6 +5466,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7167f6c492ea9ac',t:'MTc5ODUyMzExNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7167f6c492ea9ac',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71693959845435a',t:'MTc5ODUyMzk0Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71693959845435a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
