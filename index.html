@@ -2671,7 +2671,8 @@ function chainSummary(steps) {
   if (made.length === 1 && steps.length <= 3 && steps.every(s => ['create', 'edit', 'verify', 'change', 'present'].includes(s.kind)))
     return `Building ${made[0]}`;
   if (steps.every(s => s.kind === 'present') && steps.length) return steps.length > 1 ? `Presenting ${steps.length} files` : 'Presenting a file';
-  const text = bits.slice(0, 4).join(', ') || (tSecs ? `thought for ${tSecs}s` : 'showed its work');
+  const text = (bits.length > 2 ? [...bits.slice(0, 2), `and ${bits.length - 2} more ${bits.length - 2 === 1 ? 'step' : 'steps'}`] : bits).join(', ')
+    || (tSecs ? `thought for ${tSecs}s` : 'showed its work');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -2690,8 +2691,12 @@ function chainRowsHTML(steps) {
   const clip = t => (t && t.length > 78 ? t.slice(0, 75).trimEnd() + '…' : t);
   return steps.map((s, i) => {
     if (s.kind === 'think') {
-      const secs = s.secs || Math.max(2, Math.round((s.text || '').length / 20));
-      return row(i, `Thought for ${secs}s`, `<p class="chain-note">${esc(s.text || 'Worked through the approach.')}</p>`);
+      const t = (s.text || '').replace(/\s+/g, ' ').trim();
+      const secs = s.secs || Math.max(2, Math.round(t.length / 20));
+      // one duration for the whole thought, then the thoughts as plain lines
+      const dur = i === steps.findIndex(x => x.kind === 'think')
+        ? `<div class="chain-row" data-i="${i}"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>` : '';
+      return dur + (t ? `<div class="chain-row" data-i="${i}"><div class="chain-line thought-line">${esc(clip(t))}</div></div>` : '');
     }
     if (s.kind === 'run') return row(i, 'Ran a command',
       `<div class="chain-term"><div class="chain-term-head">${icon('code')}<span>Used bash</span></div><pre class="chain-cmd"><span class="chain-prompt">$</span>${esc(s.request)}</pre>${s.response ? `<pre class="chain-out">${esc(s.response)}</pre>` : '<pre class="chain-out chain-none">No output.</pre>'}</div>`);
@@ -2704,7 +2709,7 @@ function chainRowsHTML(steps) {
       const nm = tidyName(s.name) || 'an app';
       return row(i, `Used <b class="chain-int">${esc(nm)}</b> integration`, `<p class="chain-note">${esc(nm)} was connected for this turn.</p>`);
     }
-    if (s.kind === 'present') return `<div class="chain-row" data-i="${i}"><div class="chain-line">Present a file${chip(s.file)}</div></div>`;
+    if (s.kind === 'present') return `<div class="chain-row" data-i="${i}"><div class="chain-line">Presented file${chip(s.file)}</div></div>`;
     if (s.kind === 'change') {
       const fields = s.fields.map(f => `<div class="chain-k">${esc(f.k)}</div><pre class="chain-val">${esc(f.v)}</pre>`).join('');
       const raw = `<details class="chain-raw"><summary>Raw data</summary><pre class="chain-res">${esc(JSON.stringify(Object.fromEntries(s.fields.map(f => [f.k, f.v])), null, 2))}</pre></details>`;
@@ -2733,23 +2738,43 @@ const thinkSecs = steps => steps.filter(s => s.kind === 'think')
   .reduce((a, s) => a + (s.secs || Math.max(2, Math.round((s.text || '').length / 20))), 0);
 
 /* Thoughts are somewhere to read, not a control: plain lines, nothing to click. */
-function thoughtRowsHTML(steps) {
+function thoughtRowsHTML(steps, ctx) {
   const secs = thinkSecs(steps) || 2;
   const rows = [`<div class="chain-row"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>`];
   for (const st of steps) {
     const t = String(st.text || '').replace(/\s+/g, ' ').trim();
     if (t) rows.push(`<div class="chain-row"><div class="chain-line thought-line">${esc(t)}</div></div>`);
   }
+  // memory got used to answer this: say so, the way Claude does
+  const chat = ctx && ctx.chat;
+  if (chat && state.settings.memory !== false) {
+    const past = state.chats.filter(c => c.id !== chat.id && (c.messages || []).length).slice(0, 5);
+    if (past.length) rows.push(openRow('Recalled memory',
+      `<p class="chain-note">${esc(past.map(c => c.title).join(' · '))}</p>`));
+    rows.push(openRow('Added to memory',
+      '<p class="chain-note">This conversation is kept in memory on this device, so later replies can build on it.</p>'));
+  }
+  // the ask itself, so the chain says what it was working on
+  const ask = ctx && ctx.ask;
+  if (ask) {
+    const label = ask.length > 64 ? ask.slice(0, 61).trimEnd() + '…' : ask;
+    const file = ctx.file ? `<span class="chain-chip">${esc(bareName(ctx.file))}</span>` : '';
+    rows.push(openRow(`<span class="task-title">${esc(label)}</span>${file}`,
+      `<p class="chain-note">${esc(ask)}</p>`));
+  }
   return rows.join('');
 }
 
-function chainHTML(steps, open, live = '', thoughts) {
+/* a row you can open, with a chevron — only rows that hold something use one */
+const openRow = (inner, detail) => `<div class="chain-row"><button class="chain-line" data-action="chain-row">${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`;
+
+function chainHTML(steps, open, live = '', thoughts, ctx) {
   if (!steps || !steps.length) return '';
   const quiet = thoughts || steps.every(s => s.kind === 'think' || s.kind === 'note');
   if (quiet) {
     // direct, not foldable: the title, then what it thought, always in view
-    return `<div class="chain-head static">${esc(thoughtTitle(steps) || `Thought for ${thinkSecs(steps) || 2}s`)}</div>
-      <div class="chain-body static"><div class="chain-inner">${thoughtRowsHTML(steps)}</div></div>`;
+    return `<div class="chain-head static">${esc(thoughtTitle(steps) || `Mulling ${thinkSecs(steps) || 2}s`)}${thoughtTitle(steps) ? ` <span class="dur">${thinkSecs(steps) || 2}s</span>` : ''}</div>
+      <div class="chain-body static"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
   }
   const head = quiet
     ? esc(thoughtTitle(steps) || `Thought for ${thinkSecs(steps) || 2}s`)
@@ -2757,7 +2782,7 @@ function chainHTML(steps, open, live = '', thoughts) {
       ? `${esc(chainActivity(steps))}<span class="dur">${esc(live)}s</span>`
       : esc(chainSummary(steps));
   return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${head}<i class="chev">${icon('chevron')}</i></button>
-    <div class="chain-body"><div class="chain-inner">${quiet ? thoughtRowsHTML(steps) : chainRowsHTML(steps)}</div></div>`;
+    <div class="chain-body"><div class="chain-inner">${quiet ? thoughtRowsHTML(steps, ctx) : chainRowsHTML(steps)}</div></div>`;
 }
 
 // Split a reply into text / chain segments so several chains can be shown in order.
@@ -2993,6 +3018,15 @@ function reasoningSteps(m) {
   return parts.map(t => ({ kind: 'think', text: t.length > 160 ? t.slice(0, 157).trimEnd() + '…' : t, secs: 0 }));
 }
 
+/* What the chain needs to talk about its own work: the chat, the ask, the file. */
+function chainCtx(m) {
+  const chat = state.chats.find(c => (c.messages || []).some(x => x.id === m.id)) || current();
+  const askMsg = chat ? [...chat.messages].reverse().find(x => x.role === 'user') : null;
+  const ask = (askMsg?.content || '').replace(/\s+/g, ' ').trim();
+  const file = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
+  return { chat, ask, file };
+}
+
 function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
   const artName0 = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
@@ -3002,7 +3036,7 @@ function bodyHTML(text, m, live) {
   if (!hasChain) {
     const thoughts = (m.chain && m.chain.length) ? m.chain : reasoningSteps(m);
     const top = thoughts.length
-      ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true)}</div>`
+      ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true, '', true, chainCtx(m))}</div>`
       : '';
     return top + renderSegment(segs.map(x => x.text || '').join(''), m, live);
   }
@@ -3030,6 +3064,8 @@ function bodyHTML(text, m, live) {
     chainNo++;
     const idx = chainNo;
     let steps = parseChainSteps(s.block);
+    // a presenting row only exists when a file really is presented
+    if (!(m.arts && m.arts.length)) steps = steps.filter(x => x.kind !== 'present');
     // the model's reasoning joins the chain's own Thought row
     if (idx === 0 && m.reasoning) {
       // the model's reasoning becomes its own lines, never a run-on appended to one
@@ -3038,6 +3074,7 @@ function bodyHTML(text, m, live) {
       if (at < 0) steps.unshift(...extra);
       else steps.splice(at + steps.filter(x => x.kind === 'think').length, 0, ...extra);
     }
+    if (!steps.length) return '';
     if (segIdx === lastChainIdx) steps = steps.slice(0, rowBudget(steps));
     if (tail && segIdx === onlyChain) steps = steps.slice(0, tail.at);
     const lifted = liftCode(steps);
@@ -3045,7 +3082,7 @@ function bodyHTML(text, m, live) {
     const isLast = segs[segs.length - 1] === s;
     const secs = live && isLast ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
     const codeOut = lifted.map(c => codeBlock(c.code, c.lang, true)).join('');
-    return `<div class="chain${open ? ' open' : ''}" data-ci="${idx}">${chainHTML(steps, open, secs)}</div>${codeOut}`;
+    return `<div class="chain${open ? ' open' : ''}" data-ci="${idx}">${chainHTML(steps, open, secs, false, chainCtx(m))}</div>${codeOut}`;
   }).join('');
   if (!tail) return html;
   // the second half: what the reply did, drawn under its words
@@ -5466,6 +5503,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71693959845435a',t:'MTc5ODUyMzk0Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71693959845435a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7177befaa683213',t:'MTc5ODUzMzQ2MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7177befaa683213',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
