@@ -991,6 +991,41 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .chain-head.static{color:var(--muted);cursor:default;pointer-events:none;padding-left:2px}
 .chain.open .chain-inner{animation:unfold .32s cubic-bezier(.32,.72,0,1) both}
 @keyframes unfold{from{opacity:.35;transform:translateY(-5px)}to{opacity:1;transform:none}}
+.ag-route .chain-line{gap:6px;color:var(--faint);font-size:12.5px}
+.ag-route-t{color:var(--muted);font-weight:500;margin-right:2px}
+.ag-chip{border:1px solid var(--line-2);border-radius:999px;padding:1px 8px;color:var(--muted);background:var(--panel)}
+.ag-arrow{opacity:.5}
+.ag-verdict{font-size:11px;letter-spacing:.06em;font-weight:600;padding:1px 6px;border-radius:5px;background:var(--hover-2);color:var(--muted)}
+.ag-check[data-ok="0"] .ag-verdict{background:rgba(217,83,79,.16);color:#d9534f}
+.ag-check[data-ok="1"] .ag-verdict{color:var(--muted)}
+.ag-plan{padding:2px 0}
+.ag-plan b{display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin-bottom:7px;font-weight:600}
+.ag-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.ag-steps li{display:flex;gap:9px;align-items:flex-start;color:var(--muted);line-height:1.45}
+.ag-tick{width:15px;height:15px;flex:none;border:1.5px solid var(--line-focus);border-radius:5px;display:grid;place-items:center;margin-top:1px}
+.ag-tick svg{width:10px;height:10px;opacity:0;transform:scale(.6);transition:.2s}
+.ag-steps li.done{color:var(--text)}
+.ag-steps li.done .ag-tick{background:var(--accent);border-color:var(--accent);color:#fff}
+.ag-steps li.done .ag-tick svg{opacity:1;transform:none}
+.ag-note .chain-line{color:var(--muted)}
+.ag-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-tool-name{font-weight:500;color:var(--text)}
+.ag-arg{font-family:ui-monospace,monospace;font-size:12px;color:var(--faint);background:var(--hover-2);padding:1px 6px;border-radius:5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ag-state{display:flex;align-items:center;margin-left:auto;margin-right:2px;flex:none}
+.ag-state svg{width:14px;height:14px}
+.ag-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);display:none;animation:agPulse 1.1s ease-in-out infinite}
+@keyframes agPulse{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+.ag-ok,.ag-bad{display:none}
+.ag-tool[data-state="running"] .ag-dot{display:block}
+.ag-tool[data-state="ok"] .ag-ok{display:block;color:var(--muted)}
+.ag-tool[data-state="fail"] .ag-bad{display:block;color:#d9534f}
+.ag-tool .chev{margin-left:6px}
+.ag-out{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.6;color:var(--muted)}
+.ag-none{margin:0;color:var(--faint);font-size:12.5px}
+.ag-check .chain-line{color:var(--text)}
+.ag-check[data-ok="0"] .ag-state{color:#d9534f}
+.ag-stop .chain-line{color:#d9534f}
+.ag-file .chain-line{gap:7px}
 .chain-body.quiet{border:0;background:none;margin-top:2px}
 .chain-body.quiet .chain-row{border-top:0}
 .chain-body.quiet .chain-line{padding:3px 2px}
@@ -1926,6 +1961,7 @@ function systemPrompt() {
     instructions.trim() && `The user's own instructions: ${instructions.trim()}`,
     state.account?.role && `The user's role is ${state.account.role}.`,
     state.settings.webSearch !== false && 'Web search is on in the composer. You cannot browse, so when a question needs live facts, say what you know and note it may be out of date.',
+    state.settings.smartChain !== false && routePrompt(state.chatAsk || ''),
     `Effort: ${effortKey()}. ${({ low: 'Keep it brisk — answer, don\'t linger.',
       medium: 'Balance speed and thoroughness.',
       high: 'Think harder: outline first, then build, check your work, then answer.',
@@ -1943,6 +1979,9 @@ const textWithFiles = m => m.content + (m.attachments || []).filter(a => a.type 
 
 function buildHistory(chat, botMsg, route) {
   const prior = chat.messages.slice(0, chat.messages.indexOf(botMsg)).filter(m => m.role === 'user' || m.content);
+  // the router needs the ask, and the prompt needs the route
+  const lastAsk = [...prior].reverse().find(m => m.role === 'user');
+  state.chatAsk = lastAsk ? String(textOf(lastAsk.content || '')).slice(0, 600) : '';
   let budget = 80000; // rough limit on history size, in characters
   let userTurns = 0;
   const out = [];
@@ -2522,7 +2561,8 @@ function parseChainSteps(block) {
       const request = p[1] || '';
       return steps.push({ kind: 'run', request, response: p[2] || runTool(request) || '' });
     }
-    if (kind === 'think' || kind === 'thought' || kind === 'plan') {
+    if (kind === 'plan') return steps.push({ kind: 'plan', text: p.slice(1).join(' | ') });
+    if (kind === 'think' || kind === 'thought') {
       const secs = /^\d+\s*s?$/i.test(p[2] || '') ? Number(p[2].replace(/[^\d]/g, '')) : 0;
       const text = [p[1] || '', (secs ? p.slice(3) : p.slice(2)).join(' | ')].filter(Boolean).join(' — ');
       return steps.push({ kind: 'think', text, secs });
@@ -2698,73 +2738,6 @@ function chainActivity(steps) {
 const PH = {"think": "M248,124a56.11,56.11,0,0,0-32-50.61V72a48,48,0,0,0-88-26.49A48,48,0,0,0,40,72v1.39a56,56,0,0,0,0,101.2V176a48,48,0,0,0,88,26.49A48,48,0,0,0,216,176v-1.41A56.09,56.09,0,0,0,248,124ZM88,208a32,32,0,0,1-31.81-28.56A55.87,55.87,0,0,0,64,180h8a8,8,0,0,0,0-16H64A40,40,0,0,1,50.67,86.27,8,8,0,0,0,56,78.73V72a32,32,0,0,1,64,0v68.26A47.8,47.8,0,0,0,88,128a8,8,0,0,0,0,16,32,32,0,0,1,0,64Zm104-44h-8a8,8,0,0,0,0,16h8a55.87,55.87,0,0,0,7.81-.56A32,32,0,1,1,168,144a8,8,0,0,0,0-16,47.8,47.8,0,0,0-32,12.26V72a32,32,0,0,1,64,0v6.73a8,8,0,0,0,5.33,7.54A40,40,0,0,1,192,164Zm16-52a8,8,0,0,1-8,8h-4a36,36,0,0,1-36-36V80a8,8,0,0,1,16,0v4a20,20,0,0,0,20,20h4A8,8,0,0,1,208,112ZM60,120H56a8,8,0,0,1,0-16h4A20,20,0,0,0,80,84V80a8,8,0,0,1,16,0v4A36,36,0,0,1,60,120Z", "read": "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z", "create": "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-40-64a8,8,0,0,1-8,8H136v16a8,8,0,0,1-16,0V160H104a8,8,0,0,1,0-16h16V128a8,8,0,0,1,16,0v16h16A8,8,0,0,1,160,152Z", "edit": "M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z", "run": "M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z", "search": "M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z", "verify": "M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z", "present": "M200,64V168a8,8,0,0,1-16,0V83.31L69.66,197.66a8,8,0,0,1-11.32-11.32L172.69,72H88a8,8,0,0,1,0-16H192A8,8,0,0,1,200,64Z", "memory": "M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z", "browse": "M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z", "ask": "M140,180a12,12,0,1,1-12-12A12,12,0,0,1,140,180ZM128,72c-22.06,0-40,16.15-40,36v4a8,8,0,0,0,16,0v-4c0-11,10.77-20,24-20s24,9,24,20-10.77,20-24,20a8,8,0,0,0-8,8v8a8,8,0,0,0,16,0v-.72c18.24-3.35,32-17.9,32-35.28C168,88.15,150.06,72,128,72Zm104,56A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z", "integration": "M237.66,66.34a8,8,0,0,0-11.32,0L192,100.69,155.31,64l34.35-34.34a8,8,0,1,0-11.32-11.32L144,52.69,117.66,26.34a8,8,0,0,0-11.32,11.32L112.69,44l-53,53a40,40,0,0,0,0,56.57l15.71,15.71L26.34,218.34a8,8,0,0,0,11.32,11.32l49.09-49.09,15.71,15.71a40,40,0,0,0,56.57,0l53-53,6.34,6.35a8,8,0,0,0,11.32-11.32L203.31,112l34.35-34.34A8,8,0,0,0,237.66,66.34ZM147.72,185a24,24,0,0,1-33.95,0L71,142.23a24,24,0,0,1,0-33.95l53-53L200.69,132Z", "note": "M229.66,58.34l-32-32a8,8,0,0,0-11.32,0l-96,96A8,8,0,0,0,88,128v32a8,8,0,0,0,8,8h32a8,8,0,0,0,5.66-2.34l96-96A8,8,0,0,0,229.66,58.34ZM124.69,152H104V131.31l64-64L188.69,88ZM200,76.69,179.31,56,192,43.31,212.69,64ZM224,128v80a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32h80a8,8,0,0,1,0,16H48V208H208V128a8,8,0,0,1,16,0Z"};
 const phIcon = k => (PH[k] ? `<svg class="ph" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="${PH[k]}"/></svg>` : '');
 
-let ROW_I = 0;
-const dstyle = () => ` style="--d:${Math.min(9, ROW_I) * 0.16}s"`;
-function chainRowsHTML(steps, ctx) {
-  let curIcon = '';
-  const row = (i, inner, detail) => detail
-    ? `<div class="chain-row" data-i="${i}"${dstyle()}><button class="chain-line" data-action="chain-row">${curIcon}${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`
-    : `<div class="chain-row" data-i="${i}"${dstyle()}><div class="chain-line">${curIcon}${inner}</div></div>`;
-  const chip = f => (f ? ` <span class="chain-chip">${esc(f)}</span>` : '');
-  const clip = t => (t && t.length > 78 ? t.slice(0, 75).trimEnd() + '…' : t);
-  const memRows = [];
-  const chat = ctx && ctx.chat;
-  if (chat && state.settings.memory !== false) {
-    const past = state.chats.filter(c => c.id !== chat.id && (c.messages || []).length).slice(0, 5);
-    if (past.length) memRows.push(openRow('Recalled memory', `<p class="chain-note">${esc(past.map(c => c.title).join(' · '))}</p>`));
-  }
-  const body = steps.map((s, i) => {
-    curIcon = phIcon(s.kind);
-    ROW_I = i;
-    if (s.kind === 'think') {
-      const t = cleanThought(s.text);
-      const secs = s.secs || Math.max(2, Math.round(t.length / 20));
-      const dur = i === steps.findIndex(x => x.kind === 'think')
-        ? `<div class="chain-row" data-i="${i}"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>` : '';
-      return dur + (t ? `<div class="chain-row" data-i="${i}"><div class="chain-line thought-line">${esc(clip(t))}</div></div>` : '');
-    }
-    if (s.kind === 'run') return row(i, 'Ran a command',
-      `<div class="chain-term"><div class="chain-term-head">${icon('code')}<span>Used bash</span></div><pre class="chain-cmd"><span class="chain-prompt">$</span>${esc(s.request)}</pre>${s.response ? `<pre class="chain-out">${esc(s.response)}</pre>` : '<pre class="chain-out chain-none">No output.</pre>'}</div>`);
-    if (s.kind === 'search') return row(i, `Searched <span class="chain-chip">${esc(s.query)}</span>`,
-      `<p class="chain-note">${esc(s.detail || `Looked up “${s.query}”.`)}</p>`);
-    if (s.kind === 'verify') return row(i, 'Checked the result', `<p class="chain-note">${esc(s.detail || s.text || 'Re-read it against the brief.')}</p>`);
-    if (s.kind === 'browse') return row(i, `Opened <span class="chain-chip">${esc(s.query)}</span>`, `<p class="chain-note">${esc(s.detail || 'Looked closer at the page.')}</p>`);
-    if (s.kind === 'ask') return row(i, 'Asked you', `<p class="chain-note">${esc(s.detail || s.text || 'Needed one thing only you could decide.')}</p>`);
-    if (s.kind === 'integration') {
-      const nm = tidyName(s.name) || 'an app';
-      return row(i, `Used <b class="chain-int">${esc(nm)}</b> integration`, `<p class="chain-note">${esc(nm)} was connected for this turn.</p>`);
-    }
-    if (s.kind === 'present') {
-      const many = steps.filter(x => x.kind === 'present').length;
-      return many > 1
-        ? `<div class="chain-row" data-i="${i}"><div class="chain-line">${curIcon}Presented ${many} files</div></div>`
-        : `<div class="chain-row" data-i="${i}"><div class="chain-line">${curIcon}Presented file${chip(s.file)}</div></div>`;
-    }
-    if (s.kind === 'change') {
-      const fields = s.fields.map(f => `<div class="chain-k">${esc(f.k)}</div><pre class="chain-val">${esc(f.v)}</pre>`).join('');
-      const raw = `<details class="chain-raw"><summary>Raw data</summary><pre class="chain-res">${esc(JSON.stringify(Object.fromEntries(s.fields.map(f => [f.k, f.v])), null, 2))}</pre></details>`;
-      return row(i, 'Make changes', `<div class="chain-k">Request</div>${fields}${raw}`);
-    }
-    if (s.kind === 'read' || s.kind === 'create' || s.kind === 'edit') {
-      const def = s.kind === 'read' ? 'Read' : s.kind === 'create' ? 'Created' : 'Edited';
-      const label = s.label ? clip(s.label) : def;
-      return `<div class="chain-row" data-i="${i}"><div class="chain-line">${curIcon}<span class="lead">${esc(label)}</span>${chip(s.file)}</div></div>`;
-    }
-    return row(i, esc(s.title), `<p class="chain-note">${esc(s.detail || s.title)}</p>`);
-  }).join('');
-  // memory brackets the work, like Claude's: recalled at the top, added at the bottom
-  const wrote = steps.find(x => (x.kind === 'create' || x.kind === 'edit') && x.file);
-  const addedRow = (chat && state.settings.memory !== false)
-    ? openRow(`Added to memory${wrote ? ` <span class="chain-chip">${esc(wrote.file)}</span>` : ''}`,
-        writtenDetail(wrote))
-    : '';
-  return memRows.join('') + body + addedRow;
-}
-
-const writtenDetail = wrote => wrote
-  ? `<p class="chain-note">Saved what ${wrote.file} ended up being, so the next reply can build on it.</p>`
-  : '<p class="chain-note">Saved this turn to memory on this device.</p>';
-
 /* The title of a thoughts-only chain: the first thing the model actually decided. */
 function thoughtTitle(steps) {
   const src = (steps.find(s => s.kind === 'think' && s.text) || steps.find(s => s.text) || {});
@@ -2779,82 +2752,183 @@ const thinkSecs = steps => steps.filter(s => s.kind === 'think')
   .reduce((a, s) => a + (s.secs || Math.max(2, Math.round((s.text || '').length / 20))), 0);
 
 /* Thoughts are somewhere to read, not a control: plain lines, nothing to click. */
-function thoughtRowsHTML(steps, ctx) {
-  const secs = thinkSecs(steps) || 2;
-  const rows = [`<div class="chain-row" style="--d:0s"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>`];
-  for (const st of steps) {
-    const t = cleanThought(st.text).replace(/\s+/g, ' ').trim();
-    if (t) rows.push(`<div class="chain-row" style="--d:${Math.min(9, rows.length - 1) * 0.16}s"><div class="chain-line thought-line" title="${esc(t)}">${esc(t)}</div></div>`);
-  }
-  return rows.join('');
-}
-
-/* a row you can open, with a chevron — only rows that hold something use one */
-const openRow = (inner, detail, kind) => `<div class="chain-row"><button class="chain-line" data-action="chain-row">${phIcon(kind || 'memory')}${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`;
-
-/* Claude keeps a live state in the header — Mulling, Working, Wrangling — then reports what it did. */
+/* Claude's sixteen spinner words — one is picked per reply. */
 const LIVE_WORDS = ['Thinking', 'Contemplating', 'Figuring', 'Crystallizing', 'Triangulating', 'Weighting', 'Honing', 'Mulling',
   'Pondering', 'Cogitating', 'Musing', 'Sleuthing', 'Picturing', 'Sifting', 'Reckoning', 'Fathoming'];
 function liveWord(m) {
   if (m && m.verb) return m.verb;
   return LIVE_WORDS[Math.floor(Math.random() * LIVE_WORDS.length)];
 }
-/* The header is a gerund phrase like Claude's: "Weighing what the person means by …". */
-const cleanThought = t => String(t || '').replace(/\s+/g, ' ').replace(/^[-*\s]+/, '').trim();
-const isGerundLine = t => /^[A-Z]?[a-z]+ing\b/.test(cleanThought(t));
-function gerundize(line) {
-  const t = cleanThought(line).replace(/[.!?]+$/, '');
-  const words = t.split(' ');
-  const first = (words[0] || '').toLowerCase();
-  const rest = words.slice(1).join(' ');
-  if (/ing$/.test(first) && first.length > 4) return t;
-  let g;
-  if (/e$/.test(first) && !/ee$/.test(first) && first.length > 3) g = first.slice(0, -1) + 'ing';
-  else if (/^(plan|set|run|get|put|build|map|log|cut|ship|debug|fit)$/.test(first)) g = first + first.slice(-1) + 'ing';
-  else g = first + 'ing';
-  return (g.charAt(0).toUpperCase() + g.slice(1) + (rest ? ' ' + rest : '')).trim();
-}
-function thoughtHead(steps, ctx) {
-  const lines = steps.filter(s => s.kind === 'think').map(s => cleanThought(s.text)).filter(Boolean);
-  const reason = String((ctx && ctx.m && ctx.m.reasoning) || '').replace(/\s+/g, ' ').trim();
-  const pool = lines.concat(reason ? reason.split(/(?<=[.!?])\s+/).filter(Boolean) : []);
-  if (!pool.length) return '';
-  // a usable title is a short gerund line and nothing else — no colons, no dashes,
-  // no sentence that has to be cut with a "…" to fit
-  const usable = t => {
-    const x = cleanThought(t).replace(/[.!?]+$/, '');
-    return x.length >= 12 && x.length <= 52 && !/[:;\-–—]/.test(x) && !/\b(typically|involves|means|the user|i should)\b/i.test(x) && isGerundLine(x);
-  };
-  for (let i = pool.length - 1; i >= 0; i--) if (usable(pool[i])) return cleanThought(pool[i]).replace(/[.!?]+$/, '');
-  return '';
-}
-
 function tookWords(ms) {
   const s = Math.max(1, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60), r = s % 60;
   return r ? `${m}m ${r}s` : `${m}m`;
 }
+const cleanThought = t => String(t || '').replace(/\s+/g, ' ').replace(/^[-*\s]+/, '').trim();
+
+/* ═══════════════ Router: which chains does this message need? ═══════════════ */
+const CHAINS = {
+  chat:      { label: 'Chat',      steps: ['Listen', 'Notice the mood', 'Acknowledge briefly', 'Help with what they asked', 'At most one question'] },
+  reasoning: { label: 'Reasoning', steps: ['Restate the problem', 'List facts, unknowns, assumptions', 'Split into parts', 'Solve each part', 'Combine', 'Check a second way'] },
+  debugging: { label: 'Debugging', steps: ['Reproduce', 'Read the exact error', 'Locate the failing line', 'One hypothesis', 'Test it', 'Smallest fix', 'Rerun', 'Report cause and fix'] },
+  coding:    { label: 'Coding',    steps: ['Read existing code and style', 'Design files and data', 'Write one working slice', 'Run it', 'Test normal, empty and bad input', 'Review security', 'Deliver files and how to run'] },
+  research:  { label: 'Research',  steps: ['Split into sub-questions', 'Search', 'Open the sources', 'Judge date and authority', 'Compare', 'Answer with sources and gaps'] },
+  writing:   { label: 'Writing',   steps: ['Purpose and reader', 'Key message', 'Outline', 'Draft', 'Cut repetition', 'Check facts and tone'] },
+  review:    { label: 'Review',    steps: ['Does it answer the request?', 'Is every claim supported?', 'Did the tests really run?', 'Anything risky or extra?'] },
+};
+const ROUTE_RULES = [
+  ['debugging', /\b(bug|broken|error|errors|traceback|crash|crashes|fails?|failing|not work|doesn'?t work|fix|debug|why is|exception|undefined|500|404)\b/i],
+  ['coding',    /\b(build|create|make|implement|add|refactor|component|function|app|page|site|script|api|css|html|js|react|python|code)\b/i],
+  ['research',  /\b(search|latest|news|current|today|price|who is|what is|docs|documentation|compare|sources|research)\b/i],
+  ['reasoning', /\b(why|prove|logic|math|calculate|solve|explain how|step by step|reason|probability)\b/i],
+  ['writing',   /\b(write|essay|email|post|caption|blog|summary|summarise|summarize|letter|story|script for)\b/i],
+];
+function routeChains(ask) {
+  const text = String(ask || '').trim();
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (!text) return { mode: 'chat', chains: ['chat'] };
+  const hits = ROUTE_RULES.filter(([, re]) => re.test(text)).map(([k]) => k);
+  // talk, not work: a greeting or a feeling with no job attached gets chat and nothing else
+  const warm = /\b(hi|hey|hello|thanks|thank you|good morning|good night|how are you|rough day|tired|sad|happy|lonely|i feel|feeling|stressed)\b/i.test(text);
+  const job = hits.some(k => k !== 'reasoning' && k !== 'writing');
+  if (warm && !job) return { mode: 'chat', chains: ['chat'] };
+  if (!hits.length) return words <= 4 ? { mode: 'chat', chains: ['chat'] } : { mode: 'agent', chains: ['reasoning', 'review'] };
+  const order = ['debugging', 'coding', 'research', 'reasoning', 'writing'];
+  const chains = order.filter(k => hits.includes(k));
+  // anything that touches code or facts gets its work reviewed before the answer
+  if (!chains.includes('review')) chains.push('review');
+  return { mode: 'agent', chains };
+}
+const routeLine = r => r.chains.map(k => CHAINS[k] ? CHAINS[k].label : k).join(' → ');
+
+function routePrompt(ask) {
+  const r = routeChains(ask);
+  if (r.mode === 'chat') return 'ROUTE: chat. Answer warmly and directly. No plan, no tools, at most one question.';
+  const blocks = r.chains.filter(k => CHAINS[k]).map(k => `- ${CHAINS[k].label}: ${CHAINS[k].steps.join(' → ')}`);
+  return `ROUTE (already chosen for this message): ${routeLine(r)}.\nFollow these chains, in this order, and reflect them in your chain block:\n${blocks.join('\n')}\nDesign review: before you answer, check the result against the request — does it answer it, is every claim supported, did the run really happen. Put that check in the block as a verify line. If it fails, fix it once (max 2 rounds) before answering.`;
+}
+
+/* ═══════════════ The agent chain ═══════════════
+   One collapsible box per reply, modelled on the ten stages:
+   plan → act (tool) → observe → adjust → verify → answer → remember.            */
+const TOOL_KIND = new Set(['run', 'search', 'browse', 'read', 'integration']);
+const FILE_KIND = new Set(['create', 'edit', 'change', 'file']);
+const toolName = s => (s.kind === 'run' ? 'run_code' : s.kind === 'search' ? 'search_web' : s.kind === 'browse' ? 'open_page'
+  : s.kind === 'read' ? 'read_file' : s.kind === 'integration' ? 'connect_app' : 'tool');
+const toolArg = s => s.request || s.query || s.file || '';
+const failed = s => /\b(error|failed|fail|traceback|exception|typeerror|syntaxerror|cannot read|not found)\b/i.test(String(s.response || '')) || /exit code [1-9]\d*/i.test(String(s.response || ''));
+
+function planHTML(steps, progress) {
+  const items = steps.flatMap(s => String(s.text || '').split(/\s*;\s*/)).filter(Boolean).slice(0, 6);
+  if (!items.length) return '';
+  const done = Math.max(0, Math.min(items.length, progress || 0));
+  return `<div class="chain-row ag-plan-row"><div class="chain-line ag-plan"><b>Plan</b><ul class="ag-steps">` +
+    items.map((t, i) => `<li class="${i < done ? 'done' : ''}"><i class="ag-tick">${icon('check')}</i>${esc(t)}</li>`).join('') +
+    '</ul></div></div>';
+}
+
+function agentRow(s, i, live, isLast, ctx) {
+  const d = ` style="--d:${Math.min(9, i) * 0.16}s"`;
+  if (s.kind === 'think' || s.kind === 'note') {
+    const t = cleanThought(s.text);
+    if (!t) return '';
+    return `<div class="chain-row ag-note"${d}><div class="chain-line">${phIcon('note')}<span class="ag-text">${esc(t)}</span></div></div>`;
+  }
+  if (TOOL_KIND.has(s.kind)) {
+    const state = live && isLast ? 'running' : failed(s) ? 'fail' : 'ok';
+    const out = s.response ? `<pre class="ag-out">${esc(String(s.response).slice(0, 1200))}</pre>` : (state === 'running' ? '' : '<p class="ag-none">No output.</p>');
+    return `<div class="chain-row ag-tool" data-state="${state}"${d}>
+      <button class="chain-line" data-action="chain-row">
+        ${phIcon(s.kind)}
+        <span class="ag-tool-name">${esc(toolName(s))}</span>
+        ${toolArg(s) ? `<span class="ag-arg">${esc(String(toolArg(s)).slice(0, 60))}</span>` : ''}
+        <span class="ag-state"><i class="ag-dot"></i><span class="ag-ok">${icon('check')}</span><span class="ag-bad">${icon('close')}</span></span>
+        <i class="chev">${icon('chevron')}</i>
+      </button>
+      <div class="chain-detail"><div class="chain-detail-in">${out}</div></div></div>`;
+  }
+  if (FILE_KIND.has(s.kind)) {
+    const name = s.file ? bareName(s.file) : '';
+    return `<div class="chain-row ag-file"${d}><div class="chain-line">
+      ${phIcon(s.kind === 'edit' ? 'edit' : 'create')}
+      <span class="ag-text">${esc(s.label || (s.kind === 'edit' ? 'Edited' : 'Wrote'))}</span>
+      ${name ? `<span class="chain-chip">${esc(name)}</span>` : ''}</div></div>`;
+  }
+  if (s.kind === 'verify') {
+    const bad = failed(s);
+    return `<div class="chain-row ag-check" data-ok="${bad ? '0' : '1'}"${d}><div class="chain-line">
+      ${phIcon('verify')}<span class="ag-text">${esc(s.label || 'Review: does it answer the request')}</span>
+      <span class="ag-verdict">${bad ? 'FAIL' : 'PASS'}</span>
+      <span class="ag-state">${bad ? icon('x') : icon('check')}</span></div></div>`;
+  }
+  if (s.kind === 'present') {
+    const many = (ctx && ctx.presentCount) || 1;
+    return `<div class="chain-row ag-file"${d}><div class="chain-line">${phIcon('present')}
+      <span class="ag-text">${many > 1 ? `Presented ${many} files` : 'Presented file'}</span>
+      ${s.file ? `<span class="chain-chip">${esc(bareName(s.file))}</span>` : ''}</div></div>`;
+  }
+  if (s.kind === 'ask') {
+    return `<div class="chain-row ag-ask"${d}><div class="chain-line">${phIcon('ask')}<span class="ag-text">${esc(s.text || 'Asked you a question')}</span></div></div>`;
+  }
+  const label = s.label || s.title || s.text || s.kind;
+  return `<div class="chain-row"${d}><div class="chain-line">${phIcon(s.kind)}<span class="ag-text">${esc(String(label).slice(0, 90))}</span>${s.file ? `<span class="chain-chip">${esc(bareName(s.file))}</span>` : ''}</div></div>`;
+}
+
+function routeRowHTML(ctx) {
+  const r = routeChains((ctx && ctx.ask) || '');
+  if (r.mode === 'chat') return '';
+  const chips = r.chains.map((k, i) => `${i ? '<span class="ag-arrow">→</span>' : ''}<span class="ag-chip">${esc(CHAINS[k] ? CHAINS[k].label : k)}</span>`).join('');
+  return `<div class="chain-row ag-route"><div class="chain-line">${phIcon('search')}<span class="ag-route-t">Router</span>${chips}<span class="ag-arrow">→</span><span class="ag-chip">Answer</span></div></div>`;
+}
+
+function agentBodyHTML(steps, ctx, live) {
+  const plan = steps.filter(s => s.kind === 'plan');
+  const rest = steps.filter(s => s.kind !== 'plan');
+  // the plan ticks itself off as the work lands
+  const landed = rest.filter(s => s.kind !== 'think' && s.kind !== 'note').length;
+  const planRow = plan.length ? planHTML(plan, landed) : '';
+  const rows = rest.map((s, i) => agentRow(s, i, live, i === rest.length - 1, ctx)).join('');
+  const failCount = rest.filter(s => TOOL_KIND.has(s.kind) && failed(s)).length;
+  const notice = failCount >= 3
+    ? `<div class="chain-row ag-stop"><div class="chain-line">${phIcon('ask')}<span class="ag-text">Stopped after 3 failed tool calls.</span></div></div>`
+    : '';
+  return routeRowHTML(ctx) + planRow + rows + notice;
+}
+
+function thoughtRowsHTML(steps, ctx) {
+  return agentBodyHTML(steps, ctx, false);
+}
+
+function chainRowsHTML(steps, ctx) {
+  return agentBodyHTML(steps, ctx, false);
+}
+
+/* The head says what the chain did, in stages, never a sentence cut in half. */
+function chainHeadText(steps, ctx, live, open) {
+  const n = k => steps.filter(s => s.kind === k).length;
+  const tools = steps.filter(s => TOOL_KIND.has(s.kind)).length;
+  const files = steps.filter(s => FILE_KIND.has(s.kind)).length + n('present');
+  const bits = [];
+  if (n('plan')) bits.push('planned the work');
+  if (tools) bits.push(`${tools} tool${tools === 1 ? '' : 's'}`);
+  if (files) bits.push(`${files} file${files === 1 ? '' : 's'}`);
+  if (!bits.length) bits.push('thought it through');
+  return bits.join(' · ');
+}
 
 function chainHTML(steps, open, live = '', thoughts, ctx) {
   if (!steps || !steps.length) return '';
-  const quiet = thoughts || steps.every(s => s.kind === 'think' || s.kind === 'note');
+  // talk is not work: a chat-route reply with no tools or files gets no box at all
+  const r = routeChains((ctx && ctx.ask) || '');
+  const hasWork = steps.some(s => TOOL_KIND.has(s.kind) || FILE_KIND.has(s.kind) || s.kind === 'verify' || s.kind === 'plan');
+  if (r.mode === 'chat' && !hasWork) return '';
+  const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
+  const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
   const liveTag = live !== '' ? ` <span class="dur live">${esc(live)}s</span>` : '';
-  if (quiet) {
-    // "Mulling 12s": one of the sixteen, never a sentence chopped in half
-    const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
-    const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
-    const verb = liveWord(ctx && ctx.m);
-    return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${esc(verb)}${live !== '' ? liveTag : ' ' + dur}<i class="chev">${icon('chevron')}</i></button>
-      <div class="chain-body quiet"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
-  }
-  const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms ? ctx.m.meta.ms : 0;
-  const sum = chainSummary(steps);
-  const head = live !== ''
-    ? `${esc(liveWord(ctx && ctx.m))}${liveTag}`
-    : (done && sum === 'Worked' ? `Worked for ${tookWords(done)}` : `${esc(sum)}${done ? ` <span class="dur">${tookWords(done)}</span>` : ''}`);
+  const head = live !== '' ? `${esc(liveWord(ctx && ctx.m))}${liveTag}` : `${esc(chainHeadText(steps, ctx, live, open))} ${dur}`;
   return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${head}<i class="chev">${icon('chevron')}</i></button>
-    <div class="chain-body"><div class="chain-inner">${quiet ? thoughtRowsHTML(steps, ctx) : chainRowsHTML(steps, ctx)}</div></div>`;
+    <div class="chain-body"><div class="chain-inner">${agentBodyHTML(steps, ctx, live !== '')}</div></div>`;
 }
 
 // Split a reply into text / chain segments so several chains can be shown in order.
@@ -3034,14 +3108,10 @@ function weaveChains(raw, synth, presentName, reasoning) {
     const said = String(reasoning).replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(Boolean).slice(-3);
     thoughtLines = said.map(t => `think | ${t.replace(/\|/g, ' ').slice(0, 200)}`);
   }
-  const thoughts = thoughtLines;
+  // one box per reply, above the answer: plan, notes, tools, files
+  const all = [...thoughtLines, ...work];
   const fence = ls => '```chain\n' + ls.join('\n') + '\n```';
-  // thoughts above the words, the work below them — two chains, like Claude
-  const parts = [];
-  if (thoughts.length) parts.push(fence(thoughts));
-  parts.push(text);
-  if (work.length) parts.push(fence(work));
-  return parts.join('\n\n') + '\n';
+  return fence(all) + '\n\n' + text + '\n';
 }
 
 /* No chain block at all, but files were made? The work still gets a chain, built from
@@ -5603,6 +5673,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71818498ea1435a',t:'MTc5ODUzOTg2NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71818498ea1435a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71c8641f8f19d22',t:'MTc5ODU4NjMxMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71c8641f8f19d22',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
