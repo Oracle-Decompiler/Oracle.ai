@@ -3207,7 +3207,9 @@ function bodyHTML(text, m, live) {
   }
   let chainNo = -1;
   // one row lands every beat, across the whole reply: chain after chain
-  let budget = live ? Math.max(1, m.rowTick || 1) : Infinity;
+  // the box keeps filling row by row even after the words land, until it is complete
+  const gated = !!m.shown && ((m.shown || 1) < (m.rowsTotal || 0) || live);
+  let budget = gated ? Math.max(0, m.shown) : Infinity;
   const totalRows = () => segs.filter(x => x.type === 'chain').reduce((n, x) => n + parseChainSteps(x.block).length, 0);
   const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
   const chainIdxs = segs.map((s, i) => (s.type === 'chain' ? i : -1)).filter(i => i >= 0);
@@ -3232,7 +3234,13 @@ function bodyHTML(text, m, live) {
     // reasoning never invents rows here: if it belonged in the chain, the weave put it there
     if (!steps.length) return '';
     const rowsTotal = steps.length;
-    if (live && !steps.length) return '';
+    if (isFinite(budget)) {
+      // the next row only appears once the one before it has landed
+      const show = Math.min(rowsTotal, budget);
+      budget -= show;
+      steps = steps.slice(0, show);
+      if (!steps.length) return '';
+    }
     const lifted = liftCode(steps);
     const open = m.chainOpen && m.chainOpen[idx] !== undefined ? !!m.chainOpen[idx] : live;
     const isLast = segs[segs.length - 1] === s;
@@ -3411,6 +3419,20 @@ function paintBot(el, chat, m) {
     if (shownText === text && live && (m.rowTick || 1) <= liveRows()) shownText = m.content.slice(0, tail);
   }
   // the reveal clock starts when the first row appears and never rewinds
+  {
+    // how many rows this reply has in total, and how many have been shown so far
+    const parsed = splitBody(m.content || '').filter(x => x.type === 'chain').flatMap(x => parseChainSteps(x.block));
+    if (parsed.length) m.rowsTotal = parsed.length;
+    if (!m.shown) m.shown = 1;
+    if ((m.shown || 0) < (m.rowsTotal || 0) && !m.stepTimer) {
+      m.stepTimer = setTimeout(() => {
+        m.stepTimer = 0;
+        m.shown = (m.shown || 1) + 1;
+        m.forcePaint = Date.now();          // the box has to be redrawn even if the text is unchanged
+        refreshBot(chat, m);
+      }, 620);
+    }
+  }
   if (live) {
     if (!m.t0) m.t0 = Date.now();
     if (!m.revealTimer) {
@@ -3447,13 +3469,14 @@ function paintBot(el, chat, m) {
   if (live && !shownText) {
     setHTML(md, m.reasoning && !m.content ? '' : `<div class="typing"><span class="shine">Thinking</span>${m.status ? `<span class="status">${esc(m.status)}</span>` : ''}</div>`);
     md.shownText = md.born = md.shownLive = null;
-  } else if (md.shownText !== shownText || md.shownLive !== live) {
+  } else if (md.shownText !== shownText || md.shownLive !== live || md.shownForce !== m.forcePaint) {
     // Only rebuild when the text or the live state changes, so buttons and selections survive repaints.
     // The live flag matters: a reply that ends on a chain block would otherwise keep its "3s" running header.
     if (live && !md.born) md.born = md.shownText ? $$(BLOCKS, md).map(() => 0) : [];
     md.innerHTML = bodyHTML(shownText, m, live);
     md.shownText = shownText;
     md.shownLive = live;
+    md.shownForce = m.forcePaint;
     md.shownHTML = null;
     if (live) growBlocks(md);
     settleRows(md, m);
@@ -5699,6 +5722,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71c9cf93e0ccc5a',t:'MTc5ODU4NzI0Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71c9cf93e0ccc5a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71ca597d9160896',t:'MTc5ODU4NzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71ca597d9160896',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
