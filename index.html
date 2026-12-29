@@ -312,6 +312,12 @@ button.done svg{animation:popIn .35s cubic-bezier(.2,.9,.3,1.7)}
 .menu-back{border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px}
 .menu-back > svg{transform:rotate(90deg);width:14px;height:14px}
 .effort-tag{font-style:normal;font-size:11.5px;color:var(--faint);margin-left:2px}
+.menu-fly{position:fixed;z-index:31;width:298px;max-width:calc(100vw - 20px);padding:6px;background:var(--elev);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow-lg);animation:pop .16s ease}
+.menu-fly .fly-note{padding:8px 10px 9px;color:var(--muted);font-size:12px;line-height:1.5}
+.menu-fly .menu-item{padding:8px 10px}
+.fly-rec{font-style:normal;font-size:12px;color:var(--faint);margin-left:4px}
+.fly-warn{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:#e0a33c;white-space:nowrap}
+.fly-warn svg{width:13px;height:13px}
 .menu-note{padding:10px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.5}
 .menu-note.tight{border:0;padding:2px 14px 8px;font-size:11.5px}
 .menu.opening .menu-list>*{animation:rise .3s ease backwards;animation-delay:calc(var(--i,0) * 18ms)}
@@ -1483,12 +1489,17 @@ const EFFORTS = [
   ['medium', 'Medium', 'Recommended', true],
   ['high', 'High', 'Thinks harder, more chain steps'],
   ['extra', 'Extra', 'Slowest, most thorough — best for big builds'],
+  ['max', 'Max', 'The strongest models, biggest builds', false, '4× or more usage'],
 ];
-const effortHint = () => ({ low: 'none', medium: 'low', high: 'medium', extra: 'high' })[state.settings.effort || 'medium'] || 'low';
+const effortKey = () => (EFFORTS.some(e => e[0] === state.settings.effort) ? state.settings.effort : 'medium');
+const effortRank = () => ({ low: 0, medium: 1, high: 2, extra: 3, max: 4 })[effortKey()];
+const effortHint = () => ({ low: 'none', medium: 'low', high: 'medium', extra: 'high', max: 'high' })[effortKey()] || 'low';
 const FABLE_DEFAULT = 'oracle:fable-3.1';
 const isFable = key => !!FABLE[key];
 // "Oracle Auto" tries these in order until one answers (fastest and strongest first).
 // Measured first-token times: Solar Mini ~1s, Kilo Auto ~2s, OpenRouter free ~3s. Fast ones first.
+// Effort above High skips the light models and starts at the heavy end of the pool.
+const STRONG_CHAIN = ['kilo:nvidia/nemotron-3.5-super-vl:free', 'ovh:gpt-oss-120b', 'kilo:kilo-auto/free', 'ovh:Qwen3.8-27B', 'kilo:openrouter/free', 'ovh:Meta-Llama-3_3-70B-Instruct'];
 const AUTO_CHAIN = ['kilo:upstage/solar-mini-4-5-free', 'kilo:kilo-auto/free', 'kilo:openrouter/free', 'kilo:nvidia/nemotron-3.5-super-vl:free', 'ovh:Qwen3.8-27B', 'ovh:gpt-oss-120b', 'ovh:Meta-Llama-3_3-70B-Instruct'];
 
 const PROVIDERS = {
@@ -1825,12 +1836,16 @@ function buildRoutes(needsVision, hard) {
     const vision = provider === 'groq' ? /llama-4|qwen|vision|scout|maverick/i.test(model) : true;
     return [{ via: PROVIDERS[provider].name, url: `${baseFor(provider)}/chat/completions`, model, headers: authHeaders(provider), stream: true, vision, idle: 180000 }];
   }
-  const kilo = model => ({ via: 'Kilo', url: `${KILO}/chat/completions`, model, headers: {}, stream: true, idle: 40000 });
+  const kilo = model => ({
+    via: 'Kilo', url: `${KILO}/chat/completions`, model, headers: {}, stream: true, idle: effortRank() >= 3 ? 60000 : 40000,
+    extra: effortRank() >= 3 ? { max_tokens: effortRank() >= 4 ? 8192 : 4096 } : null,
+  });
   // Without a key, OVHcloud refuses requests over 1,000 characters of text and stops replies at 500 tokens,
   // so these routes get a shortened history (see fitHistory) and spend nothing on hidden thinking.
   const ovh = model => ({
     via: 'OVHcloud', url: `${OVH}/chat/completions`, model, headers: {}, stream: true, idle: 40000, limit: 980,
     extra: /qwen/i.test(model) ? { reasoning_effort: 'none' } : /gpt-oss/i.test(model) ? { reasoning_effort: effortHint() } : null,
+    tokens: effortRank() >= 3 ? 4096 : 2048,
   });
   // Last resort: Pollinations, also keyless and free, so a busy gateway never leaves you with nothing.
   const polli = () => ({ via: 'Pollinations', url: 'https://text.pollinations.ai/openai', model: 'openai', headers: {}, stream: true, idle: 50000 });
@@ -1839,8 +1854,15 @@ function buildRoutes(needsVision, hard) {
   let list;
   if (isFable(chosen) || chosen === AUTO) {
     // one visible name, every free model behind it — the strong ones come first for real work
-    const base = (FABLE[chosen]?.chain || AUTO_CHAIN).map(pick);
-    list = hard ? [...base].sort((a, b) => (b.model.includes('kilo-auto') ? 1 : 0) - (a.model.includes('kilo-auto') ? 1 : 0)) : base;
+    const own = (FABLE[chosen]?.chain || AUTO_CHAIN);
+    const strongFirst = arr => [...arr].sort((a, b) => (b.model.includes('kilo-auto') ? 1 : 0) - (a.model.includes('kilo-auto') ? 1 : 0));
+    if (effortRank() >= 4) {
+      // Max: the biggest free models answer, in order, with the light ones only as a last resort
+      list = [...new Set([...STRONG_CHAIN, ...own])].map(pick);
+    } else {
+      const base = own.map(pick);
+      list = hard || effortRank() >= 3 ? strongFirst(base) : base;
+    }
   } else if (chosen.startsWith('ovh:')) {
     // Someone who picked the privacy-friendly host stays on it.
     const pool = needsVision ? ['ovh:Qwen3.8-27B'] : OVH_MODELS.map(m => m.key);
@@ -1875,7 +1897,11 @@ function systemPrompt() {
     instructions.trim() && `The user's own instructions: ${instructions.trim()}`,
     state.account?.role && `The user's role is ${state.account.role}.`,
     state.settings.webSearch !== false && 'Web search is on in the composer. You cannot browse, so when a question needs live facts, say what you know and note it may be out of date.',
-    `Effort: ${state.settings.effort || 'medium'}. ${state.settings.effort === 'low' ? 'Keep it brisk — answer, don\'t linger.' : state.settings.effort === 'extra' ? 'Work thoroughly: plan, build, check the result, then present the file. Long builds are welcome.' : 'Balance speed and thoroughness.'}`,
+    `Effort: ${effortKey()}. ${({ low: 'Keep it brisk — answer, don\'t linger.',
+      medium: 'Balance speed and thoroughness.',
+      high: 'Think harder: outline first, then build, check your work, then answer.',
+      extra: 'Work thoroughly: plan, build, check the result, then present the file. Long builds are welcome.',
+      max: 'You are the strongest model available for this task. Slow down, reason the whole problem through, then build a complete, production-quality result — multiple files if it helps, checked for errors before you present it. Take as many steps as the work needs.' })[effortKey()]}`,
     state.settings.smartChain !== false && 'Show your work as you go, with one or more fenced chain blocks (use a new block each time the work changes stage, then keep writing):\n```chain\nread | SKILL.md | Read the design guidance\nintegration | Claude Docs\nthink | Settled the layout | Two cards, one side panel.\nnote | Picking the spacing | Tight, Claude-like gaps.\nrun | python3 -c "print(39*34)" | 1326\nsearch | react 19 use hook | Found the docs page.\ncreate | App.jsx | the React component\nedit | styles.css | tightened the spacing\nchange | Name | Chain Style Design\nchange | Markdown | # Chain Style Design\npresent | App.jsx\n```\nLine types: think, read, create, edit, present, run, search, integration, change, note. Open with a think line whenever you reasoned something out, so the chain starts with Thought for Ns and is not only file steps. 2 to 5 lines per block, only steps that mattered. For anything longer than one step, use SEVERAL blocks, one per stage of the work: plan, then build, then check, then present. More verbs: verify | the page renders correctly | No console errors, browse | the docs page | Found the API shape, fix | app.js | Fixed the listener, ask | Do you want dark mode too. The app draws each block as its own chain and hides the block.',
     state.settings.memory !== false && (() => {
       const past = state.chats.filter(c => c.messages.length).slice(0, 3).map(c => c.title);
@@ -1979,10 +2005,13 @@ async function runRoute(route, messages, { signal, onDelta }) {
   try {
     arm();
     const body = { model: route.model, messages, stream: route.stream };
+    // Effort reaches the endpoint too: more room to answer when the setting is high.
+    if (route.tokens && !route.extra?.max_tokens) body.max_tokens = route.tokens;
     if (state.settings.temperature !== 'auto') body.temperature = Number(state.settings.temperature);
     const post = payload => fetch(route.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...route.headers }, body: JSON.stringify(payload), signal: ctrl.signal });
     let res = await post({ ...body, ...route.extra });
-    if (res.status === 400 && route.extra && /reasoning|extra arg/i.test(await res.clone().text())) res = await post(body);
+    // a stricter gateway may reject reasoning or token hints: give it the plain body once more
+    if (res.status === 400 && route.extra) res = await post({ ...body, max_tokens: body.max_tokens });
     if (!res.ok) throw new ApiError(await readError(res), res.status);
     let served = route.model, answered = false, end = '';
     if (!(res.headers.get('content-type') || '').includes('text/event-stream')) {
@@ -2506,6 +2535,9 @@ function artCardHTML(a, i, msgId, inline) {
 }
 // An artifact whose code block is still in the message is drawn there, not under it.
 function inlineArtIndexes(content, arts) {
+  // a card sits under the reply, like Claude — never inline where the fence was
+  return new Set();
+  // eslint-disable-next-line no-unreachable
   const out = new Set();
   if (!arts || !arts.length) return out;
   const re = /```([\w+-]*)\n([\s\S]*?)```/g;
@@ -2735,16 +2767,12 @@ function renderSegment(text, m, live) {
     }
     const code = mm[2].trim();
     if (code.length < ART_MIN) continue;
+    // a file is presented at the end of the reply: drop the fence here and let the
+    // card appear under the text once the answer is finished
     hit = true;
     if (mm.index > last) out += renderMarkdown(text.slice(last, mm.index));
-    // a file is presented when the reply ends: the card appears with the finished answer
-    let i = arts.findIndex(a => String(a.code || '').trim() === code);
-    if (i < 0 && arts[fenceNo] && String(arts[fenceNo].code || '').trim() === code) i = fenceNo;
-    if (i < 0 && !live) i = arts[fenceNo] ? fenceNo : -1;
-    fenceNo++;
-    if (live) { last = mm.index + mm[0].length; continue; }
-    out += i >= 0 ? artCardHTML(arts[i], i, m.id, true) : '';
     last = mm.index + mm[0].length;
+    fenceNo++;
   }
   if (!hit) return renderMarkdown(text);
   return out + renderMarkdown(text.slice(last));
@@ -2761,9 +2789,20 @@ function bodyHTML(text, m, live) {
   }
   let chainNo = -1;
   const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
+  const chainIdxs = segs.map((s, i) => (s.type === 'chain' ? i : -1)).filter(i => i >= 0);
+  // One block in the reply, but the work has stages? Split it in two, the way Claude
+  // keeps working after the text: the thinking stays up top, the doing lands below.
+  let tail = null;
+  const onlyChain = chainIdxs.length === 1 ? chainIdxs[0] : -1;
+  if (!live && onlyChain >= 0) {
+    const all = parseChainSteps(segs[onlyChain].block);
+    const doingKind = x => ['create', 'edit', 'verify', 'present', 'run', 'change'].includes(x.kind);
+    const at = all.findIndex((x, i) => i > 0 && doingKind(x));
+    if (at > 0 && all.slice(at).some(doingKind)) tail = { at, steps: all };
+  }
   // while a reply streams, rows step in one at a time so the chain lands well before the words
   const rowBudget = (steps) => (live ? Math.max(1, Math.min(steps.length, m.rowsShown || 1)) : steps.length);
-  return segs.map((s, segIdx) => {
+  const html = segs.map((s, segIdx) => {
     if (s.type === 'text') {
       // nothing after the chain until its rows have landed
       if (live && segIdx > lastChainIdx && rowBudget(parseChainSteps(segs[lastChainIdx].block)) < parseChainSteps(segs[lastChainIdx].block).length) return '';
@@ -2779,11 +2818,17 @@ function bodyHTML(text, m, live) {
       else steps.unshift({ kind: 'think', text: m.reasoning, secs: 0 });
     }
     if (segIdx === lastChainIdx) steps = steps.slice(0, rowBudget(steps));
+    if (tail && segIdx === onlyChain) steps = steps.slice(0, tail.at);
     const open = !!(m.chainOpen && m.chainOpen[idx]);
     const isLast = segs[segs.length - 1] === s;
     const secs = live && isLast ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
     return `<div class="chain${open ? ' open' : ''}" data-ci="${idx}">${chainHTML(steps, open, secs)}</div>`;
   }).join('');
+  if (!tail) return html;
+  // the second half: what the reply did, drawn under its words
+  const rest = tail.steps.slice(tail.at);
+  const open2 = !!(m.chainOpen && m.chainOpen[chainNo + 1]);
+  return html + `<div class="chain${open2 ? ' open' : ''}" data-ci="${chainNo + 1}">${chainHTML(rest, open2)}</div>`;
 }
 
 
@@ -3246,6 +3291,7 @@ function renderPending() {
 
 /* ═════════════════════════ Model menu ═════════════════════════ */
 function closeModelMenu() {
+  closeEffortFly();
   $('#modelMenu').hidden = true;
   $('#modelBtn').setAttribute('aria-expanded', 'false');
 }
@@ -3263,6 +3309,63 @@ function toggleModelMenu() {
   $$('.menu-list > *', menu).forEach((el, i) => el.style.setProperty('--i', Math.min(i, 14)));
   menu.classList.add('opening');
   setTimeout(() => menu.classList.remove('opening'), 800);
+  // hovering Effort slides its panel out to the left, like Claude
+  menu.onmouseover = e => {
+    if (!e.target.closest('[data-level="effort"]') || $('#effortFly')) return;
+    openEffortFly();
+  };
+  menu.onmouseleave = scheduleFlyClose;
+}
+
+/* Effort lives beside the model list, opening to its left — the way Claude does it. */
+function effortFlyHTML() {
+  const effort = effortKey();
+  return `<div class="fly-note">Higher effort means more thorough responses, but takes longer and uses your limits faster.</div>`
+    + EFFORTS.map(([k, name, hint, rec, warn]) => `<button class="menu-item${effort === k ? ' active' : ''}" data-action="pick-effort" data-effort="${k}">
+        <div class="info"><b>${name}${rec ? ' <i class="fly-rec">Recommended</i>' : ''}</b></div>
+        ${warn ? `<span class="fly-warn">${icon('alert')}${warn}</span>` : ''}${effort === k ? icon('check') : ''}
+      </button>`).join('');
+}
+
+function openEffortFly() {
+  let fly = $('#effortFly');
+  if (!fly) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="menu-fly" id="effortFly" role="menu" aria-label="Effort"></div>`);
+    fly = $('#effortFly');
+    fly.addEventListener('mouseenter', () => clearTimeout(flyTimer));
+    fly.addEventListener('mouseleave', scheduleFlyClose);
+  }
+  fly.innerHTML = effortFlyHTML();
+  fly.hidden = false;
+  placeEffortFly();
+}
+
+function placeEffortFly() {
+  const fly = $('#effortFly'), menu = $('#modelMenu');
+  if (!fly || !menu || menu.hidden) return;
+  const m = menu.getBoundingClientRect();
+  const w = fly.offsetWidth, h = fly.offsetHeight;
+  let left = m.left - w - 8;
+  if (left < 10) left = Math.min(m.right + 8, innerWidth - w - 10);
+  const top = Math.max(10, Math.min(m.top, innerHeight - h - 10));
+  fly.style.left = `${left}px`;
+  fly.style.top = `${top}px`;
+}
+
+function closeEffortFly() {
+  const fly = $('#effortFly');
+  if (fly) fly.remove();
+  state.menuLevel = 'models';
+}
+let flyTimer = 0;
+function scheduleFlyClose() {
+  clearTimeout(flyTimer);
+  flyTimer = setTimeout(() => {
+    const fly = $('#effortFly');
+    if (fly && fly.matches(':hover')) return;
+    if ($('.menu-item[data-level="effort"]:hover')) return;
+    closeEffortFly();
+  }, 260);
 }
 
 /* Opens the menu below the button, or above it when the message box is at the bottom. */
@@ -3287,20 +3390,14 @@ function fillModelMenu() {
     const active = provider === 'free' && current === model;
     return `<button class="menu-item${active ? ' active' : ''}" data-action="pick-model" data-provider="free" data-model="${esc(model)}"><div class="info"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${active ? icon('check') : ''}</button>`;
   };
-  const effort = state.settings.effort || 'medium';
+  const effort = effortKey();
   const effortName = EFFORTS.find(e => e[0] === effort)?.[1] || 'Medium';
-
-  if (state.menuLevel === 'effort') {
-    list.innerHTML = `<button class="menu-item menu-back" data-action="menu-level" data-level="models">${icon('chevron')}<div class="info"><b>Effort</b></div></button>
-      <div class="menu-note tight">Higher effort means more thorough responses, but takes longer.</div>
-      ${EFFORTS.map(([k, name, hint]) => `<button class="menu-item${effort === k ? ' active' : ''}" data-action="pick-effort" data-effort="${k}"><div class="info"><b>${name}</b><small>${hint}</small></div>${effort === k ? icon('check') : ''}</button>`).join('')}`;
-    return;
-  }
 
   list.innerHTML = `<div class="menu-label">Oracle models</div>`
     + Object.entries(FABLE).map(([k, f]) => row(k, f.name, f.sub)).join('')
     + `<div class="menu-sep"></div>
        <button class="menu-item" data-action="menu-level" data-level="effort"><div class="info"><b>Effort</b></div><span class="menu-val">${effortName}${icon('chevron')}</span></button>`;
+  if (state.menuLevel === 'effort') openEffortFly();
 }
 
 async function loadFreeModels() {
@@ -4280,7 +4377,7 @@ const ACTIONS = {
   'menu-level': el => { state.menuLevel = el.dataset.level; fillModelMenu(); },
   'pick-effort': el => {
     state.settings.effort = el.dataset.effort;
-    saveSettings(); state.menuLevel = 'models'; fillModelMenu();
+    saveSettings(); closeEffortFly(); closeModelMenu(); state.menuLevel = 'models';
     updateHeader();
     if ($('#settingsDialog')) renderSettings();
     toast(`Effort: ${EFFORTS.find(e => e[0] === el.dataset.effort)?.[1]}`);
@@ -4445,7 +4542,7 @@ const ACTIONS = {
 
 document.addEventListener('click', e => {
   const target = e.target.closest('[data-action]');
-  if (!$('#modelMenu').hidden && !e.target.closest('#modelMenu') && !e.target.closest('#modelBtn')) closeModelMenu();
+  if (!$('#modelMenu').hidden && !e.target.closest('#modelMenu') && !e.target.closest('#modelBtn') && !e.target.closest('#effortFly')) closeModelMenu();
   if (target) ACTIONS[target.dataset.action]?.(target);
 });
 
@@ -5109,6 +5206,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a716054cbcd5bdab',t:'MTc5ODUxODExNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a716054cbcd5bdab',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71616107f3b9894',t:'MTc5ODUxODgwMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71616107f3b9894',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
