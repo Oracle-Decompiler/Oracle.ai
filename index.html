@@ -1021,7 +1021,10 @@ button.chain-line:hover{background:var(--hover)}
 [data-theme="light"] .chain-req{color:#1f7a4d}
 
 /* ═════════ Chain: file chips, live title, artifact card ═════════ */
-.chain-head .dur{color:var(--faint);font-size:12.5px;margin-left:2px}
+.chain-head .dur{color:var(--faint);font-size:12.5px;margin-left:5px;font-variant-numeric:tabular-nums}
+.chain-head .dur.live{animation:durBreath 1.9s ease-in-out infinite}
+@keyframes durBreath{0%,100%{opacity:.55}50%{opacity:1}}
+.chain-head.chain-live{color:var(--muted)}
 .chain-chip{color:var(--link);text-decoration:underline;text-underline-offset:2px;font-size:13.5px;padding:1px 2px;border-radius:4px}
 .chain-chip:hover{background:var(--hover-2)}
 .chain-line .lead{color:var(--text)}
@@ -2672,7 +2675,7 @@ function chainSummary(steps) {
     return `Building ${made[0]}`;
   if (steps.every(s => s.kind === 'present') && steps.length) return steps.length > 1 ? `Presenting ${steps.length} files` : 'Presenting a file';
   const text = (bits.length > 2 ? [...bits.slice(0, 2), `and ${bits.length - 2} more ${bits.length - 2 === 1 ? 'step' : 'steps'}`] : bits).join(', ')
-    || (tSecs ? `thought for ${tSecs}s` : 'showed its work');
+    || (tSecs ? `thought for ${tSecs}s` : 'Worked');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -2768,19 +2771,36 @@ function thoughtRowsHTML(steps, ctx) {
 /* a row you can open, with a chevron — only rows that hold something use one */
 const openRow = (inner, detail) => `<div class="chain-row"><button class="chain-line" data-action="chain-row">${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`;
 
+/* Claude keeps a live state in the header — Mulling, Working, Wrangling — then reports what it did. */
+const LIVE_WORDS = ['Mulling', 'Thinking', 'Pondering', 'Noodling', 'Ruminating', 'Wrangling', 'Working'];
+function liveWord(m) {
+  const seed = [...String((m && m.id) || 'oracle')].reduce((a, c) => a + c.charCodeAt(0), 0);
+  return LIVE_WORDS[seed % LIVE_WORDS.length];
+}
+function tookWords(ms) {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60), r = s % 60;
+  return r ? `${m}m ${r}s` : `${m}m`;
+}
+
 function chainHTML(steps, open, live = '', thoughts, ctx) {
   if (!steps || !steps.length) return '';
   const quiet = thoughts || steps.every(s => s.kind === 'think' || s.kind === 'note');
+  const liveTag = live !== '' ? `<span class="dur live">${esc(live)}s</span>` : '';
   if (quiet) {
     // direct, not foldable: the title, then what it thought, always in view
-    return `<div class="chain-head static">${esc(thoughtTitle(steps) || `Mulling ${thinkSecs(steps) || 2}s`)}${thoughtTitle(steps) ? ` <span class="dur">${thinkSecs(steps) || 2}s</span>` : ''}</div>
+    const title = thoughtTitle(steps);
+    const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
+    const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
+    return `<div class="chain-head static">${esc(title || (live !== '' ? liveWord(ctx && ctx.m) : 'Thought'))} ${liveTag || dur}</div>
       <div class="chain-body static"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
   }
-  const head = quiet
-    ? esc(thoughtTitle(steps) || `Thought for ${thinkSecs(steps) || 2}s`)
-    : live !== ''
-      ? `${esc(chainActivity(steps))}<span class="dur">${esc(live)}s</span>`
-      : esc(chainSummary(steps));
+  const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms ? ctx.m.meta.ms : 0;
+  const sum = chainSummary(steps);
+  const head = live !== ''
+    ? `${esc(liveWord(ctx && ctx.m))}${liveTag}`
+    : (done && sum === 'Worked' ? `Worked for ${tookWords(done)}` : `${esc(sum)}${done ? ` <span class="dur">${tookWords(done)}</span>` : ''}`);
   return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${head}<i class="chev">${icon('chevron')}</i></button>
     <div class="chain-body"><div class="chain-inner">${quiet ? thoughtRowsHTML(steps, ctx) : chainRowsHTML(steps)}</div></div>`;
 }
@@ -3024,7 +3044,7 @@ function chainCtx(m) {
   const askMsg = chat ? [...chat.messages].reverse().find(x => x.role === 'user') : null;
   const ask = (askMsg?.content || '').replace(/\s+/g, ' ').trim();
   const file = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
-  return { chat, ask, file };
+  return { chat, ask, file, m };
 }
 
 function bodyHTML(text, m, live) {
@@ -3036,7 +3056,7 @@ function bodyHTML(text, m, live) {
   if (!hasChain) {
     const thoughts = (m.chain && m.chain.length) ? m.chain : reasoningSteps(m);
     const top = thoughts.length
-      ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true, '', true, chainCtx(m))}</div>`
+      ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true, live && !text ? String(Math.max(1, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '', true, chainCtx(m))}</div>`
       : '';
     return top + renderSegment(segs.map(x => x.text || '').join(''), m, live);
   }
@@ -5503,6 +5523,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7177befaa683213',t:'MTc5ODUzMzQ2MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7177befaa683213',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717923a6f466e8d',t:'MTc5ODUzNDM3Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717923a6f466e8d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
