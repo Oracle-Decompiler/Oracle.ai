@@ -2825,12 +2825,12 @@ function chainHTML(steps, open, live = '', thoughts, ctx) {
   const quiet = thoughts || steps.every(s => s.kind === 'think' || s.kind === 'note');
   const liveTag = live !== '' ? ` <span class="dur live">${esc(live)}s</span>` : '';
   if (quiet) {
-    // the verb and the clock, the way Claude heads a thought: "Mulling 27s"
+    // named after what it was weighing, collapsed, waiting for a click
     const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
     const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
-    const title = thoughtHead(steps, ctx);
-    return `<div class="chain-head static">${esc(live !== '' && !title ? liveWord(ctx && ctx.m) : (title || liveWord(ctx && ctx.m)))} ${liveTag || dur}</div>
-      <div class="chain-body static"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
+    const title = thoughtHead(steps, ctx) || liveWord(ctx && ctx.m);
+    return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${esc(title)}${live !== '' ? liveTag : dur}<i class="chev">${icon('chevron')}</i></button>
+      <div class="chain-body"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
   }
   const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms ? ctx.m.meta.ms : 0;
   const sum = chainSummary(steps);
@@ -3083,8 +3083,9 @@ function bodyHTML(text, m, live) {
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
     const reasoned = reasoningSteps(m);
-    const thoughts = (m.chain && m.chain.length) ? m.chain : (reasoned.length ? reasoned : [{ kind: 'think', text: '', secs: 2 }]);
-    const top = thoughts.length
+    const thoughts = (m.chain && m.chain.length) ? m.chain : reasoned;
+    // no reasoning, no chain: an old reply must not grow an empty "Thought for 2s"
+    const top = thoughts.some(x => cleanThought(x.text))
       ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true, live && !text ? String(Math.max(1, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '', true, chainCtx(m))}</div>`
       : '';
     return top + renderSegment(segs.map(x => x.text || '').join(''), m, live);
@@ -3110,15 +3111,12 @@ function bodyHTML(text, m, live) {
     // a presenting row only exists when a file really is presented
     if (!(m.arts && m.arts.length)) steps = steps.filter(x => x.kind !== 'present');
     // the model's reasoning joins the chain's own Thought row
-    // reasoning stays out of the chain: it is not printed, it only supplies the clock
-    if (idx === 0 && m.reasoning && !steps.some(x => x.kind === 'think')) {
-      steps.unshift({ kind: 'think', text: '', secs: Math.max(2, Math.round((m.meta?.thinkMs || 4000) / 1000)) });
-    }
+    // reasoning never invents rows here: if it belonged in the chain, the weave put it there
     if (!steps.length) return '';
     if (segIdx === lastChainIdx) steps = steps.slice(0, rowBudget(steps));
     if (tail && segIdx === onlyChain) steps = steps.slice(0, tail.at);
     const lifted = liftCode(steps);
-    const open = m.chainOpen && m.chainOpen[idx] !== undefined ? !!m.chainOpen[idx] : true;
+    const open = m.chainOpen && m.chainOpen[idx] !== undefined ? !!m.chainOpen[idx] : live;
     const isLast = segs[segs.length - 1] === s;
     // a live chain always shows its live state, wherever it sits in the reply
     const secs = live ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
@@ -5545,5 +5543,5 @@ function init() {
 init();
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717c9eaff37256c',t:'MTc5ODUzNjY1NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717c9eaff37256c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717da5a6f347a6c',t:'MTc5ODUzNzMyNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717da5a6f347a6c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
