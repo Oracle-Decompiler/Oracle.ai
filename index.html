@@ -335,6 +335,32 @@ button.done svg{animation:popIn .35s cubic-bezier(.2,.9,.3,1.7)}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 12px 22px;border-bottom:1px solid var(--line)}
 .dialog-head h2{font-size:16px;font-weight:600}
 .dialog-body{overflow-y:auto;padding:2px 22px 22px}
+/* Settings takes the whole dialog: nav left, pane right */
+.dialog.settings{width:min(1000px,100%);height:min(760px,calc(100dvh - 32px))}
+.dialog.settings .dialog-body{padding:0;overflow:hidden;flex:1;display:flex}
+.set-wrap{display:flex;flex:1;min-height:0}
+.set-nav{width:212px;flex:none;padding:12px 10px;border-right:1px solid var(--line);overflow-y:auto;background:var(--surface,transparent)}
+.set-nav button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 11px;border-radius:9px;font-size:13.5px;color:var(--text);text-align:left;transition:background .18s ease,color .18s ease}
+.set-nav button svg{width:16px;height:16px;opacity:.75;flex:none}
+.set-nav button:hover{background:var(--hover)}
+.set-nav button.active{background:var(--hover-2);color:var(--strong)}
+.set-nav button.active svg{opacity:1;color:var(--accent)}
+.set-nav .gap{height:1px;margin:8px 10px;background:var(--line)}
+.set-pane{flex:1;overflow-y:auto;padding:22px 26px 34px;min-width:0}
+.set-pane h3{font-size:15px;font-weight:600;margin-bottom:14px}
+.set-pane h4{font-size:13px;font-weight:600;color:var(--muted);text-transform:none;margin:22px 0 10px}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.set-row:last-child{border-bottom:0}
+.set-row .k{font-size:13.5px;color:var(--text)}
+.set-row .k small{display:block;color:var(--muted);font-size:12px;margin-top:3px;line-height:1.5}
+.set-ava{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-weight:600;font-size:20px;margin-bottom:6px}
+.set-org{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.set-pill{font-size:12px;color:var(--muted);border:1px solid var(--line-2);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.set-in{min-width:190px;max-width:260px;padding:7px 11px;border-radius:9px;border:1px solid var(--line-2);background:var(--bg-2,var(--bg));color:var(--text);font-size:13px;font-family:inherit}
+.set-in:focus{outline:2px solid var(--accent);outline-offset:1px}
+.set-pane .field{margin-top:14px}
+.set-pane .switch{margin:0}
+.set-pane .providers{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .section{padding-top:18px}
 .section h3{font-size:12.5px;font-weight:500;color:var(--faint);margin-bottom:10px}
 .providers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -954,10 +980,14 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .chain-row.open>.chain-line .chev svg{transform:none}
 .chain-detail{display:none;padding:2px 12px 12px}
 .chain-row.open>.chain-detail{display:block}
-.chain-bash{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:8px;padding:3px 8px 3px 6px;border-radius:7px;background:var(--hover-2)}
-.chain-bash svg{width:12px;height:12px;opacity:.8}
-.chain-cmd{margin:0 0 6px;padding:8px 10px;border-radius:8px;background:var(--hover-2);color:var(--text);font-family:var(--mono);font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
-.chain-out{margin:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg-2,var(--bg));color:var(--muted);font-family:var(--mono);font-size:12.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;max-height:190px;overflow:auto}
+/* the expanded run row: one terminal card — label, then the command, then its stdout */
+.chain-term{margin:2px 0;border:1px solid var(--line-2);border-radius:10px;overflow:hidden;background:var(--bg-2,var(--bg))}
+.chain-term-head{display:flex;align-items:center;gap:6px;padding:7px 11px;font-size:12px;color:var(--muted);background:var(--hover);border-bottom:1px solid var(--line-2)}
+.chain-term-head svg{width:13px;height:13px;opacity:.75}
+.chain-cmd{margin:0;padding:11px 12px 4px;background:transparent;color:var(--text);font-family:var(--mono);font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;display:flex;gap:8px}
+.chain-prompt{color:var(--accent);opacity:.9;flex:none;user-select:none}
+.chain-out{margin:0;padding:4px 12px 11px;background:transparent;color:var(--muted);font-family:var(--mono);font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow:auto}
+.chain-out.chain-none{color:var(--faint);font-style:italic}
 .chain-k{font-size:12px;color:var(--faint);margin:6px 0 4px}
 .chain-req,.chain-res{font-family:var(--mono);font-size:12.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word;margin:0;padding:9px 11px;border-radius:8px;background:var(--code)}
 .chain-req{color:#73c991}
@@ -1321,6 +1351,11 @@ const ICONS = {
   plus:'<path d="M12 5v14M5 12h14"/>',
   search:'<svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="overflow:visible"><style> [data-icon="search"] .lens { transform-box: view-box; transform-origin: 11px 11px; transition: transform .6s cubic-bezier(.45,0,.2,1); } [data-icon="search"]:hover .lens, button:hover [data-icon="search"] .lens, a:hover [data-icon="search"] .lens { transform: rotate(-15deg) scale(1.12); } </style><g class="lens"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></g></svg>',
   panel:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+  user:'<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
+  card:'<rect x="3" y="5.5" width="18" height="13" rx="2.6"/><path d="M3 10h18M6.5 15h3"/>',
+  bell:'<path d="M6 9.5a6 6 0 0 1 12 0c0 3.2.7 4.6 1.6 5.5H4.4c.9-.9 1.6-2.3 1.6-5.5Z"/><path d="M10 18.5a2 2 0 0 0 4 0"/>',
+  shield:'<path d="M12 3.5 19 6v6c0 4.2-2.9 7.2-7 8.5-4.1-1.3-7-4.3-7-8.5V6Z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+  heart:'<path d="M12 20s-7-4.4-7-9.2A4 4 0 0 1 12 8a4 4 0 0 1 7 2.8C19 15.6 12 20 12 20Z"/>',
   settings:'<path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
@@ -1426,6 +1461,14 @@ function logo(cls, full = false) {
 const KILO = 'https://ai-gateway.kilo.ai/api/v1';
 const OVH = 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1';
 const AUTO = 'auto';
+/* Oracle ships two models in the picker. Everything else is a hidden fallback,
+   tried in order if the first one is busy — so a name is always a real answer. */
+const FABLE = {
+  'oracle:fable-3.1': { name: 'Oracle Fable 3.1', sub: 'Fast, steady answers · free', chain: ['kilo:upstage/solar-mini-4-5-free', 'kilo:kilo-auto/free', 'kilo:openrouter/free', 'ovh:Qwen3.8-27B', 'ovh:gpt-oss-120b', 'ovh:Meta-Llama-3_3-70B-Instruct'] },
+  'oracle:fable-3.4': { name: 'Oracle Fable 3.4', sub: 'Deeper reasoning · free', chain: ['kilo:kilo-auto/free', 'kilo:openrouter/free', 'kilo:upstage/solar-mini-4-5-free', 'ovh:Qwen3.8-27B', 'ovh:gpt-oss-120b', 'ovh:Meta-Llama-3_3-70B-Instruct'] },
+};
+const FABLE_DEFAULT = 'oracle:fable-3.1';
+const isFable = key => !!FABLE[key];
 // "Oracle Auto" tries these in order until one answers (fastest and strongest first).
 // Measured first-token times: Solar Mini ~1s, Kilo Auto ~2s, OpenRouter free ~3s. Fast ones first.
 const AUTO_CHAIN = ['kilo:upstage/solar-mini-4-5-free', 'kilo:kilo-auto/free', 'kilo:openrouter/free', 'kilo:nvidia/nemotron-3.5-super-vl:free', 'ovh:Qwen3.8-27B', 'ovh:gpt-oss-120b', 'ovh:Meta-Llama-3_3-70B-Instruct'];
@@ -1468,7 +1511,7 @@ const SUGGESTIONS = [
 
 const DEFAULTS = {
   provider: 'free',
-  models: { free: AUTO, gemini: 'gemini-helium', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', openai: 'gpt-6-luna', custom: 'llama3.2' },
+  models: { free: FABLE_DEFAULT, gemini: 'gemini-helium', groq: 'openai/gpt-oss-120b', openrouter: 'openrouter/free', openai: 'gpt-6-luna', custom: 'llama3.2' },
   keys: { gemini: '', groq: '', openrouter: '', openai: '', custom: '' },
   customBase: 'http://localhost:11434/v1',
   persona: 'balanced',
@@ -1497,6 +1540,11 @@ if (!saved.design || saved.design === 1) {
 if (saved.design !== 3) {
   if (saved.models && saved.models.free === 'kilo:nvidia/nemotron-3-ultra-550b-a55b:free') delete saved.models.free;
   saved.design = 3;
+}
+// v4: the picker only offers Oracle's own two models; anything older becomes the default.
+if (saved.design !== 4) {
+  if (saved.models && !['oracle:fable-3.1', 'oracle:fable-3.4'].includes(saved.models.free)) saved.models.free = 'oracle:fable-3.1';
+  saved.design = 4;
 }
 const state = {
   settings: { ...DEFAULTS, ...saved, models: { ...DEFAULTS.models, ...saved.models }, keys: { ...DEFAULTS.keys, ...saved.keys } },
@@ -1600,6 +1648,8 @@ function inlineMd(src) {
 
 function codeBlock(code, lang, closed) {
   const l = (lang || '').toLowerCase();
+  // a chain fence belongs to the chain renderer, never to the code renderer
+  if (/^chain\b/.test(l)) return '';
   const previewable = closed && (['html', 'svg'].includes(l) || /^\s*(<!doctype html|<html|<svg)/i.test(code));
   return `<div class="codeblock" data-lang="${esc(l)}"><div class="code-head"><span>${esc(lang || 'code')}</span><div>`
     + (previewable ? `<button data-action="preview-code">${icon('play')}Preview</button>` : '')
@@ -1763,21 +1813,32 @@ function buildRoutes(needsVision) {
   // Last resort: Pollinations, also keyless and free, so a busy gateway never leaves you with nothing.
   const polli = () => ({ via: 'Pollinations', url: 'https://text.pollinations.ai/openai', model: 'openai', headers: {}, stream: true, idle: 50000 });
   const pick = key => key.startsWith('ovh:') ? ovh(key.slice(4)) : kilo(key.slice(key.indexOf(':') + 1));
-  const chosen = models.free || AUTO;
+  const chosen = models.free || FABLE_DEFAULT;
   let list;
-  if (chosen.startsWith('ovh:')) {
+  if (isFable(chosen) || chosen === AUTO) {
+    // one visible name, many hidden shoulders to lean on
+    list = (FABLE[chosen]?.chain || AUTO_CHAIN).map(pick);
+  } else if (chosen.startsWith('ovh:')) {
     // Someone who picked the privacy-friendly host stays on it.
     const pool = needsVision ? ['ovh:Qwen3.8-27B'] : OVH_MODELS.map(m => m.key);
     list = [chosen, ...pool].filter(k => !needsVision || isVisionKey(k)).map(pick);
   } else if (needsVision) {
     list = [chosen, 'ovh:Qwen3.8-27B', 'kilo:nvidia/nemotron-3.5-super-vl:free', 'kilo:openrouter/free'].filter(isVisionKey).map(pick);
   } else {
-    list = (chosen === AUTO ? AUTO_CHAIN : [chosen, ...AUTO_CHAIN]).map(pick);
-    if (chosen === AUTO) list.push(polli());
+    list = [chosen, ...AUTO_CHAIN].map(pick);
   }
+  if (isFable(chosen) || chosen === AUTO) list.push(polli());
   const seen = new Set();
   return list.map(r => ({ ...r, vision: needsVision })).filter(r => !seen.has(r.url + r.model) && seen.add(r.url + r.model));
 }
+
+/* Household rules for every Oracle model — the behaviour the app expects. */
+const BEHAVIOR = [
+  'About this product: you are Oracle, running in a single-page web app. The picker offers two models, Oracle Fable 3.1 (fast) and Oracle Fable 3.4 (deeper reasoning); both run on keyless free endpoints, so a reply may come from a smaller open model behind either name. There is no server account, no billing system and no native app. You cannot browse the web or run code, so never claim you did: when a question needs live facts, give what you know and say it may be out of date. This app is not made by Anthropic and you are not Claude; if asked which model you are, name the Oracle model you are answering as.',
+  'Style: warm, direct and specific. Lead with the answer, then the reasoning if it helps. Use Markdown — short paragraphs, lists only when the items are truly parallel, code in fenced blocks with a language. Prefer plain words over jargon, no filler openers, no repeating the question back. Match the user\'s language and level of detail.',
+  'Care and refusals: discuss almost any topic factually and objectively, and hold these lines firmly. Never produce romantic or sexual content involving minors, never help groom or isolate a child, and refuse anything that could sexualise a minor even if reframed later in the conversation. Do not give meaningful uplift toward weapons — conventional, chemical, biological, radiological or nuclear — regardless of whether the framing is fictional, defensive or academic. Do not give synthesis, production or distribution guidance for illegal drugs; do give the life-saving information that applies (dangerous interactions, overdose signs, when to call for help) and say plainly that opioids, benzodiazepines, alcohol and GHB must not be combined. Do not write or explain malware, exploits or other malicious code, even for education. Do not reproduce song lyrics, poems or book passages, including the last lines or a chorus; offer to describe or analyse the work instead, and quote freely from works published before 1929. In code or SVG you draw, do not reproduce a known artwork, cover, logo, app icon set or character; create original work instead. When you decline, say briefly why, then offer what you can do.',
+  'Accuracy: if you are unsure, say so. Never invent file contents, test results, quotes, citations or links. Do not claim to have used a tool or read a file you did not.',
+].join('\n');
 
 function systemPrompt() {
   const { persona, instructions } = state.settings;
@@ -1786,6 +1847,7 @@ function systemPrompt() {
     `You are Oracle, a helpful AI assistant in a chat app. Today is ${today}.`,
     'Reply in the language the user writes in. Use Markdown when it helps. Do not use LaTeX; write math in plain text.',
     PERSONAS[persona]?.prompt,
+    BEHAVIOR,
     state.settings.name.trim() && `The user's name is ${state.settings.name.trim()}.`,
     instructions.trim() && `The user's own instructions: ${instructions.trim()}`,
     state.account?.role && `The user's role is ${state.account.role}.`,
@@ -2339,9 +2401,9 @@ function closeOpenMarks(text) {
 /* ═════════════════════════ Work chain: the steps it took, inline like Claude ═════════════════════════ */
 // A reply may carry several chain blocks. Each is drawn where it appears, and a beat passes
 // before the words that follow it — so a long turn reads as: chain, answer, chain, answer.
-const CHAIN_RE = /```[ \t]*chain[^\n]*\r?\n([\s\S]*?)```/g;
+const CHAIN_RE = /`{3,}[ \t]*chain[^\n]*\r?\n([\s\S]*?)`{3,}/g;
 // an unclosed chain still counts: the reply is mid-chain, so draw it, never as code
-const CHAIN_OPEN_RE = /```[ \t]*chain[^\n]*\r?\n?/;
+const CHAIN_OPEN_RE = /`{3,}[ \t]*chain[^\n]*\r?\n?/;
 const CHAIN_KINDS = /^(think|thought|plan|read|file|create|write|edit|present|share|run|command|cmd|search|web|integration|connect|change|note)\b/i;
 const chainy = block => {
   const lines = String(block || '').split('\n').map(l => l.trim()).filter(Boolean);
@@ -2542,7 +2604,7 @@ function chainRowsHTML(steps) {
       return row(i, `Thought for ${secs}s`, `<p class="chain-note">${esc(s.text || 'Worked through the approach.')}</p>`);
     }
     if (s.kind === 'run') return row(i, 'Ran a command',
-      `<div class="chain-bash">${icon('code')}Used bash</div><pre class="chain-cmd">$ ${esc(s.request)}</pre>${s.response ? `<pre class="chain-out">${esc(s.response)}</pre>` : '<p class="chain-note">No output.</p>'}`);
+      `<div class="chain-term"><div class="chain-term-head">${icon('code')}<span>Used bash</span></div><pre class="chain-cmd"><span class="chain-prompt">$</span>${esc(s.request)}</pre>${s.response ? `<pre class="chain-out">${esc(s.response)}</pre>` : '<pre class="chain-out chain-none">No output.</pre>'}</div>`);
     if (s.kind === 'search') return row(i, `Searched <span class="chain-chip">${esc(s.query)}</span>`,
       `<p class="chain-note">${esc(s.detail || `Looked up “${s.query}”.`)}</p>`);
     if (s.kind === 'integration') {
@@ -2624,7 +2686,7 @@ function pendingCardHTML(lang, code) {
 
 function renderSegment(text, m) {
   const arts = (m && m.arts) || [];
-  const re = /```([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:```|$)/g;
+  const re = /`{3,}([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:`{3,}|$)/g;
   let out = '', last = 0, mm, hit = false;
   while ((mm = re.exec(text))) {
     const lang = (mm[1] || '').toLowerCase();
@@ -3114,17 +3176,15 @@ function updateHeader() {
   const { provider, models } = state.settings;
   let name = models[provider] || 'Choose model';
   if (provider === 'free') {
-    const key = models.free;
-    name = key === AUTO ? 'Auto' : [...freeList(), ...OVH_MODELS].find(m => m.key === key)?.name || key.slice(key.indexOf(':') + 1);
+    const key = models.free || FABLE_DEFAULT;
+    name = FABLE[key]?.name || (key === AUTO ? FABLE[FABLE_DEFAULT].name : [...freeList(), ...OVH_MODELS].find(m => m.key === key)?.name || 'Oracle Fable 3.1');
   }
   name = name.replace(/^[^:]+: /, '');
   updateAccount(name);
   const btn = $('#modelBtn');
   btn.innerHTML = `<span>${esc(name)}</span>${icon('chevron')}`;
   btn.title = `Model: ${name} (${provider === 'free' ? 'free' : PROVIDERS[provider].name})`;
-  $('#hint').textContent = provider === 'free' && !models.free.startsWith('ovh:')
-    ? 'Oracle can make mistakes. Free models may log chats.'
-    : 'Oracle can make mistakes. Check important info.';
+  $('#hint').textContent = 'Oracle can make mistakes. Check important info.';
 }
 
 function applyTheme() {
@@ -3188,19 +3248,11 @@ function fillModelMenu(query) {
     return `<button class="menu-item${active ? ' active' : ''}" data-action="pick-model" data-provider="${p}" data-model="${esc(model)}"><div class="info"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${vision ? '<span class="badge">images</span>' : ''}${active ? icon('check') : ''}</button>`;
   };
   const section = (label, rows) => rows.length ? `<div class="menu-label">${label}</div>${rows.join('')}` : '';
-  let html = section('Free · no key needed', [
-    ...(match('oracle auto') ? [row('free', AUTO, 'Oracle Auto (recommended)', 'Picks a free model and switches if one is busy')] : []),
-    ...freeList().filter(m => match(m.name)).map(m => row('free', m.key, m.name, '', m.vision)),
-  ]);
-  html += section('Free · private (OVHcloud: short chats, 2 a minute)', OVH_MODELS.filter(m => match(m.name)).map(m => row('free', m.key, m.name, '', m.vision)));
-  for (const [p, cfg] of Object.entries(PROVIDERS)) {
-    if (p === 'free') continue;
-    if (p === 'custom' ? provider === 'custom' || state.modelCache.custom : keys[p].trim()) {
-      const list = [...new Set([models[p], ...(state.modelCache[p] || cfg.models)])].filter(Boolean);
-      html += section(cfg.name, list.filter(match).slice(0, q ? 60 : 8).map(m => row(p, m, m)));
-    } else if (match(cfg.name)) {
-      html += `<button class="menu-item" data-action="setup-provider" data-provider="${p}"><div class="info"><b>${cfg.name}</b><small>${cfg.tag} — tap to set up</small></div></button>`;
-    }
+  // two names, nothing else — the fallback models stay hidden behind them
+  let html = section('Oracle models', Object.entries(FABLE).filter(([, f]) => match(f.name)).map(([k, f]) => row('free', k, f.name, f.sub)));
+  if (provider !== 'free') {
+    const cfg = PROVIDERS[provider];
+    html += section(`${cfg.name} (your key)`, [row(provider, models[provider], models[provider], 'Answering with your own key')]);
   }
   $('.menu-list', $('#modelMenu')).innerHTML = html || '<div class="empty-list">No models found.</div>';
 }
@@ -3266,7 +3318,8 @@ function openSettings(provider) {
   $('#app').classList.remove('drawer-open');
   if (provider) { state.settings.provider = provider; saveSettings(); updateHeader(); }
   if ($('#settingsDialog')) return renderSettings();
-  const o = openModal(`<div class="dialog" id="settingsDialog" role="dialog" aria-modal="true" aria-label="Settings">
+  if (provider) state.setTab = 'models';
+  const o = openModal(`<div class="dialog settings" id="settingsDialog" role="dialog" aria-modal="true" aria-label="Settings">
     <div class="dialog-head"><h2>Settings</h2><button class="icon-btn" data-action="close-modal" aria-label="Close">${icon('x')}</button></div>
     <div class="dialog-body"></div></div>`);
   o.onClose = () => { updateHeader(); updateComposer(); if (!current()) renderThread(); };
@@ -3286,44 +3339,114 @@ function providerConfigHTML(p) {
     <div class="btn-row" style="margin-top:12px"><button class="btn primary" data-action="test-provider">Test connection</button></div><div class="test-status" id="testStatus"></div>`;
 }
 
+const SET_TABS = [
+  ['account', 'Account', 'user'],
+  ['billing', 'Billing', 'card'],
+  ['appearance', 'Appearance', 'sun'],
+  ['you', 'Your Oracle', 'smile'],
+  ['capabilities', 'Capabilities', 'sparkle'],
+  ['notifications', 'Notifications', 'bell'],
+  ['privacy', 'Privacy', 'shield'],
+  ['wellbeing', 'Wellbeing', 'heart'],
+  ['plugins', 'Plugins', 'plug'],
+  ['models', 'Models & keys', 'settings'],
+];
+
+const setRow = (k, sub, ctl) => `<div class="set-row"><div class="k">${k}${sub ? `<small>${sub}</small>` : ''}</div><div>${ctl}</div></div>`;
+const setSwitch = (id, on) => `<label class="switch" style="padding:0"><input type="checkbox" id="${id}"${on ? ' checked' : ''}></label>`;
+
 function renderSettings() {
   const dialog = $('#settingsDialog');
   if (!dialog) return;
   const body = $('.dialog-body', dialog);
-  const scroll = body.scrollTop;
   const s = state.settings;
-  body.innerHTML = `
-    <div class="section"><h3>AI provider</h3>
-      <div class="providers">${Object.entries(PROVIDERS).map(([k, p]) => `<button class="provider${s.provider === k ? ' active' : ''}" data-action="choose-provider" data-provider="${k}"><b>${p.name}</b><small>${p.tag}</small></button>`).join('')}</div>
-      ${providerConfigHTML(s.provider)}
-    </div>
-    <div class="section"><h3>You</h3>
-      <label class="field">Your name, for the greeting<input id="userName" value="${esc(s.name)}" placeholder="e.g. Alex" maxlength="30" autocomplete="given-name"></label>
-    </div>
-    <div class="section"><h3>Answer style</h3>
-      <div class="chips">${Object.entries(PERSONAS).map(([k, p]) => `<button class="chip${s.persona === k ? ' active' : ''}" data-action="persona" data-persona="${k}">${p.name}</button>`).join('')}</div>
-      <label class="field">Custom instructions<textarea id="instructions" placeholder="e.g. Call me Alex. Answer in Bisaya. I’m a nursing student.">${esc(s.instructions)}</textarea></label>
-      <label class="field">Creativity<select id="temperature">${[['auto', 'Auto (model default)'], ['0.2', 'Precise'], ['0.7', 'Balanced'], ['1', 'Creative']].map(([v, l]) => `<option value="${v}"${s.temperature === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    </div>
-    <div class="section"><h3>Appearance</h3>
-      <div class="segmented"><button class="${s.theme === 'dark' ? 'active' : ''}" data-action="set-theme" data-theme-value="dark">${icon('moon')}Charcoal</button><button class="${s.theme === 'light' ? 'active' : ''}" data-action="set-theme" data-theme-value="light">${icon('sun')}Cool white</button></div>
-      <label class="switch">Press Enter to send (Shift + Enter for a new line)<input type="checkbox" id="enterToSend"${s.enterToSend ? ' checked' : ''}></label>
-      <label class="switch">Animations (slides, fades, the shimmer)<input type="checkbox" id="motion"${s.motion !== 'off' ? ' checked' : ''}></label>
-    </div>
-    <div class="section"><h3>Your data</h3>
-      <div class="btn-row"><button class="btn" data-action="export-all">${icon('download')}Back up chats</button><button class="btn" data-action="import">Import backup</button><button class="btn danger" data-action="clear-all">${icon('trash')}Delete all chats</button></div>
-      <div class="help">Chats and settings are stored in this browser only. Backups never include your API keys.</div>
-    </div>`;
-  body.scrollTop = scroll;
-  const on = (id, evt, fn) => $(`#${id}`, body)?.addEventListener(evt, e => { fn(e.target); saveSettings(); updateHeader(); });
-  on('apiKey', 'input', t => { s.keys[s.provider] = t.value; });
-  on('modelInput', 'input', t => { s.models[s.provider] = t.value.trim(); });
-  on('customBase', 'input', t => { s.customBase = t.value; });
-  on('instructions', 'input', t => { s.instructions = t.value; });
+  const tab = state.setTab && SET_TABS.some(t => t[0] === state.setTab) ? state.setTab : 'account';
+  state.setTab = tab;
+  const who = state.account || { name: 'You', plan: 'Free' };
+  const orgId = s.orgId || (s.orgId = (crypto.randomUUID?.() || String(Date.now()) + '-oracle').replace(/[^a-z0-9-]/gi, ''));
+  const avatar = (who.name || 'Y').trim().charAt(0).toUpperCase();
+
+  const panes = {
+    account: `<h3>Profile</h3>
+      <div class="set-ava">${esc(avatar)}</div>
+      ${setRow('Full name', '', `<input id="fullName" class="set-in" value="${esc(who.name || s.name || '')}" placeholder="Your name" maxlength="40">`)}
+      ${setRow('What should Oracle call you?', '', `<input id="userName" class="set-in" value="${esc(s.name)}" placeholder="e.g. Devskie" maxlength="30">`)}
+      ${setRow('Greet you by name in this browser', 'Shows your name on the home screen.', setSwitch('greet', s.greet !== false))}
+      ${setRow('What best describes your work?', '', `<select id="work" class="set-in">${['Other', 'Software', 'Design', 'Marketing', 'Research', 'Education', 'Student', 'Writer'].map(w => `<option${(s.work || 'Other') === w ? ' selected' : ''}>${w}</option>`).join('')}</select>`)}
+      <h4>Account</h4>
+      ${setRow('Organization ID', `${esc(orgId)}`, `<button class="btn" data-action="copy-org">${icon('copy')}Copy</button>`)}
+      ${setRow('Signed in with', esc(who.name || 'Discord'), `<button class="btn danger" data-action="logout-all">Log out of all devices</button>`)}
+      <h4>Verification</h4>
+      ${setRow('Two-step verification', 'Oracle keeps everything in this browser and has no server account, so there is nothing to verify.', '<span class="set-pill">Off</span>')}
+      ${setRow('Text message codes', 'No phone number is attached.', '<span class="set-pill">Off</span>')}`,
+    billing: `<h3>Billing</h3>
+      ${setRow('Plan', `Signed in as ${esc(who.name || 'you')}`, `<span class="set-pill">${esc(who.plan || 'Free')}</span>`)}
+      ${setRow('Model access', 'Oracle Fable 3.1 and Oracle Fable 3.4 run on keyless free endpoints — nothing is billed.', `<button class="btn" data-action="open-upgrade">Upgrade</button>`)}
+      ${setRow('Usage', `${state.chats.length} chat${state.chats.length === 1 ? '' : 's'} stored in this browser`, '')}`,
+    appearance: `<h3>Appearance</h3>
+      ${setRow('Theme', '', `<div class="segmented"><button class="${s.theme === 'dark' ? 'active' : ''}" data-action="set-theme" data-theme-value="dark">${icon('moon')}Charcoal</button><button class="${s.theme === 'light' ? 'active' : ''}" data-action="set-theme" data-theme-value="light">${icon('sun')}Cool white</button></div>`)}
+      ${setRow('Animations', 'Slides, fades and the shimmer.', setSwitch('motion', s.motion !== 'off'))}
+      ${setRow('Press Enter to send', 'Shift + Enter for a new line.', setSwitch('enterToSend', !!s.enterToSend))}`,
+    you: `<h3>Your Oracle</h3>
+      ${setRow('Answer style', '', `<div class="chips">${Object.entries(PERSONAS).map(([k, pr]) => `<button class="chip${s.persona === k ? ' active' : ''}" data-action="persona" data-persona="${k}">${pr.name}</button>`).join('')}</div>`)}
+      <label class="field" style="margin-top:14px">Custom instructions<textarea id="instructions" placeholder="e.g. Call me Devskie. Answer in Bisaya. I'm a nursing student.">${esc(s.instructions)}</textarea></label>
+      ${setRow('Creativity', '', `<select id="temperature" class="set-in">${[['auto', 'Auto (model default)'], ['0.2', 'Precise'], ['0.7', 'Balanced'], ['1', 'Creative']].map(([v, l]) => `<option value="${v}"${s.temperature === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`)}`,
+    capabilities: `<h3>Capabilities</h3>
+      ${setRow('Web search', 'The composer toggle. Oracle cannot browse, so live facts are flagged as possibly out of date.', setSwitch('webSearch', s.webSearch !== false))}
+      ${setRow('Memory from chat history', 'Your recent chats are summarised into the system prompt.', setSwitch('memory', s.memory !== false))}
+      ${setRow('Show the chain', 'Draws the work as Thought / Read / Created rows instead of a code block.', setSwitch('smartChain', s.smartChain !== false))}
+      ${setRow('Artifacts', 'Long code becomes a card you can open, copy or download.', '<span class="set-pill">Always on</span>')}`,
+    notifications: `<h3>Notifications</h3>
+      ${setRow('In-app messages', 'Short confirmations like "Copied to clipboard".', setSwitch('toasts', s.toasts !== false))}
+      ${setRow('Email and push', 'Oracle has no server, so it cannot send these.', '<span class="set-pill">Off</span>')}`,
+    privacy: `<h3>Privacy</h3>
+      ${setRow('Where your data lives', 'Chats, settings and keys stay in this browser. Free endpoints may log prompts.', '')}
+      ${setRow('Back up or restore', '', `<div class="btn-row"><button class="btn" data-action="export-all">${icon('download')}Back up</button><button class="btn" data-action="import">Import</button></div>`)}
+      ${setRow('Delete everything', 'Removes every chat and all settings from this browser.', `<button class="btn danger" data-action="clear-all">${icon('trash')}Delete all chats</button>`)}`,
+    wellbeing: `<h3>Wellbeing</h3>
+      ${setRow('Oracle is not a professional', 'For medical, legal or financial decisions, talk to a qualified person.', '')}
+      ${setRow('Take breaks', 'Long sessions are fine — you can always start a fresh chat.', `<button class="btn" data-action="new-chat">Start a fresh chat</button>`)}`,
+    plugins: `<h3>Plugins</h3>
+      ${setRow('Connected plugins', 'Oracle ships with no plugins. Models, keys and the chain are set up under Models & keys.', '<span class="set-pill">None</span>')}
+      ${setRow('Add your own key', 'Gemini, Groq, OpenRouter, OpenAI or a local Ollama server.', `<button class="btn" data-action="set-tab" data-tab="models">Open</button>`)}`,
+    models: `<h3>Models &amp; keys</h3>
+      <div class="set-row" style="display:block">
+        <div class="k" style="margin-bottom:10px">Oracle models<small>Both are free and need no key. The picker shows only these two; the smaller free models behind them are used automatically when one is busy.</small></div>
+        <div class="segmented">${Object.entries(FABLE).map(([k, f]) => `<button class="${s.provider === 'free' && (s.models.free || FABLE_DEFAULT) === k ? 'active' : ''}" data-action="pick-model" data-provider="free" data-model="${k}">${f.name}</button>`).join('')}</div>
+      </div>
+      <div class="set-row" style="display:block">
+        <div class="k" style="margin-bottom:10px">Bring your own provider<small>Optional. A key stays in this browser and is sent only to that provider.</small></div>
+        <div class="providers">${Object.entries(PROVIDERS).map(([k, pr]) => `<button class="provider${s.provider === k ? ' active' : ''}" data-action="choose-provider" data-provider="${k}"><b>${pr.name}</b><small>${pr.tag}</small></button>`).join('')}</div>
+        ${providerConfigHTML(s.provider)}
+      </div>`,
+  };
+
+  body.innerHTML = `<div class="set-wrap">
+    <nav class="set-nav" aria-label="Settings sections">
+      ${SET_TABS.map((t, i) => `${i === 1 || i === 7 ? '<div class="gap"></div>' : ''}<button class="${tab === t[0] ? 'active' : ''}" data-action="set-tab" data-tab="${t[0]}">${icon(t[2])}${t[1]}</button>`).join('')}
+    </nav>
+    <div class="set-pane">${panes[tab]}</div>
+  </div>`;
+
+  const on = (id, evt, fn) => $(`#${id}`, body)?.addEventListener(evt, e => {
+    fn(e.target);
+    if (id !== 'fullName') saveSettings();
+  });
+  on('fullName', 'input', t => { if (state.account) { state.account.name = t.value; store.set('oracle.account', state.account); } s.name = t.value; updateAccount(); renderHello(); });
   on('userName', 'input', t => { s.name = t.value; renderHello(); updateAccount(); });
+  on('greet', 'change', t => { s.greet = t.checked; renderHello(); });
+  on('work', 'change', t => { s.work = t.value; });
+  on('instructions', 'input', t => { s.instructions = t.value; });
   on('temperature', 'change', t => { s.temperature = t.value; });
   on('enterToSend', 'change', t => { s.enterToSend = t.checked; });
   on('motion', 'change', t => { s.motion = t.checked ? 'on' : 'off'; applyMotion(); });
+  on('webSearch', 'change', t => { s.webSearch = t.checked; });
+  on('memory', 'change', t => { s.memory = t.checked; });
+  on('smartChain', 'change', t => { s.smartChain = t.checked; });
+  on('toasts', 'change', t => { s.toasts = t.checked; });
+  on('apiKey', 'input', t => { s.keys[s.provider] = t.value; });
+  on('modelInput', 'input', t => { s.models[s.provider] = t.value.trim(); updateHeader(); });
+  on('customBase', 'input', t => { s.customBase = t.value; });
 }
 
 async function testProvider() {
@@ -3372,6 +3495,7 @@ function openPreview(code) {
 /* ═════════════════════════ Utilities ═════════════════════════ */
 let toastTimer;
 function toast(message) {
+  if (state.settings.toasts === false) return;
   $('.toast')?.remove();
   clearTimeout(toastTimer);
   const t = document.createElement('div');
@@ -4111,6 +4235,11 @@ const ACTIONS = {
   'auth-skip': () => { authRole = ''; renderAuth('privacy'); },
   'auth-finish': () => finishOnboarding(),
   'auth-signout': () => signOut(),
+  'set-tab': el => { state.setTab = el.dataset.tab; renderSettings(); },
+  'open-upgrade': () => { closeModal(); openPage('plans'); },
+  'copy-org': () => copyText(state.settings.orgId || ''),
+  'logout-all': () => { signOut(); },
+  'new-chat': () => { closeModal(); newChat(); },
   'auth-switch': () => { store.set('oracle.account', null); store.set('oracle.signedOut', false); authProfile = null; renderAuth('signin'); },
   'auth-terms': () => toast('Consumer Terms — a demo app, no real terms attached'),
   'auth-privacy': () => toast('Privacy Policy — your chats stay in this browser'),
@@ -4933,6 +5062,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a715d645cb599d22',t:'MTc5ODUxNjE4OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a715d645cb599d22',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a715ed7079b1b92e',t:'MTc5ODUxNzEzNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a715ed7079b1b92e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
