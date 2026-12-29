@@ -2685,14 +2685,26 @@ function chainActivity(steps) {
   return ACTIVITY[last.kind] || 'Working';
 }
 
-function chainRowsHTML(steps) {
+function chainRowsHTML(steps, ctx) {
   const row = (i, inner, detail) => detail
     ? `<div class="chain-row" data-i="${i}"><button class="chain-line" data-action="chain-row">${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`
     : `<div class="chain-row" data-i="${i}"><div class="chain-line">${inner}</div></div>`;
   const chip = f => (f ? ` <span class="chain-chip">${esc(f)}</span>` : '');
   const clip = t => (t && t.length > 78 ? t.slice(0, 75).trimEnd() + '…' : t);
-  return steps.map((s, i) => {
-    if (s.kind === 'think') return '';   // thinking never prints inside the chain
+  const memRows = [];
+  const chat = ctx && ctx.chat;
+  if (chat && state.settings.memory !== false) {
+    const past = state.chats.filter(c => c.id !== chat.id && (c.messages || []).length).slice(0, 5);
+    if (past.length) memRows.push(openRow('Recalled memory', `<p class="chain-note">${esc(past.map(c => c.title).join(' · '))}</p>`));
+  }
+  const body = steps.map((s, i) => {
+    if (s.kind === 'think') {
+      const t = cleanThought(s.text);
+      const secs = s.secs || Math.max(2, Math.round(t.length / 20));
+      const dur = i === steps.findIndex(x => x.kind === 'think')
+        ? `<div class="chain-row" data-i="${i}"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>` : '';
+      return dur + (t ? `<div class="chain-row" data-i="${i}"><div class="chain-line thought-line">${esc(clip(t))}</div></div>` : '');
+    }
     if (s.kind === 'run') return row(i, 'Ran a command',
       `<div class="chain-term"><div class="chain-term-head">${icon('code')}<span>Used bash</span></div><pre class="chain-cmd"><span class="chain-prompt">$</span>${esc(s.request)}</pre>${s.response ? `<pre class="chain-out">${esc(s.response)}</pre>` : '<pre class="chain-out chain-none">No output.</pre>'}</div>`);
     if (s.kind === 'search') return row(i, `Searched <span class="chain-chip">${esc(s.query)}</span>`,
@@ -2704,7 +2716,12 @@ function chainRowsHTML(steps) {
       const nm = tidyName(s.name) || 'an app';
       return row(i, `Used <b class="chain-int">${esc(nm)}</b> integration`, `<p class="chain-note">${esc(nm)} was connected for this turn.</p>`);
     }
-    if (s.kind === 'present') return `<div class="chain-row" data-i="${i}"><div class="chain-line">Presented file${chip(s.file)}</div></div>`;
+    if (s.kind === 'present') {
+      const many = steps.filter(x => x.kind === 'present').length;
+      return many > 1
+        ? `<div class="chain-row" data-i="${i}"><div class="chain-line">Presented ${many} files</div></div>`
+        : `<div class="chain-row" data-i="${i}"><div class="chain-line">Presented file${chip(s.file)}</div></div>`;
+    }
     if (s.kind === 'change') {
       const fields = s.fields.map(f => `<div class="chain-k">${esc(f.k)}</div><pre class="chain-val">${esc(f.v)}</pre>`).join('');
       const raw = `<details class="chain-raw"><summary>Raw data</summary><pre class="chain-res">${esc(JSON.stringify(Object.fromEntries(s.fields.map(f => [f.k, f.v])), null, 2))}</pre></details>`;
@@ -2717,7 +2734,18 @@ function chainRowsHTML(steps) {
     }
     return row(i, esc(s.title), `<p class="chain-note">${esc(s.detail || s.title)}</p>`);
   }).join('');
+  // memory brackets the work, like Claude's: recalled at the top, added at the bottom
+  const wrote = steps.find(x => (x.kind === 'create' || x.kind === 'edit') && x.file);
+  const addedRow = (chat && state.settings.memory !== false)
+    ? openRow(`Added to memory${wrote ? ` <span class="chain-chip">${esc(wrote.file)}</span>` : ''}`,
+        writtenDetail(wrote))
+    : '';
+  return memRows.join('') + body + addedRow;
 }
+
+const writtenDetail = wrote => wrote
+  ? `<p class="chain-note">Saved what ${wrote.file} ended up being, so the next reply can build on it.</p>`
+  : '<p class="chain-note">Saved this turn to memory on this device.</p>';
 
 /* The title of a thoughts-only chain: the first thing the model actually decided. */
 function thoughtTitle(steps) {
@@ -2734,24 +2762,11 @@ const thinkSecs = steps => steps.filter(s => s.kind === 'think')
 
 /* Thoughts are somewhere to read, not a control: plain lines, nothing to click. */
 function thoughtRowsHTML(steps, ctx) {
-  // no thought sentences: the chain says what it did, not what it muttered
-  const rows = [];
-  // memory got used to answer this: say so, the way Claude does
-  const chat = ctx && ctx.chat;
-  if (chat && state.settings.memory !== false) {
-    const past = state.chats.filter(c => c.id !== chat.id && (c.messages || []).length).slice(0, 5);
-    if (past.length) rows.push(openRow('Recalled memory',
-      `<p class="chain-note">${esc(past.map(c => c.title).join(' · '))}</p>`));
-    rows.push(openRow('Added to memory',
-      '<p class="chain-note">This conversation is kept in memory on this device, so later replies can build on it.</p>'));
-  }
-  // the ask itself, so the chain says what it was working on
-  const ask = ctx && ctx.ask;
-  if (ask) {
-    const label = ask.length > 64 ? ask.slice(0, 61).trimEnd() + '…' : ask;
-    const file = ctx.file ? `<span class="chain-chip">${esc(bareName(ctx.file))}</span>` : '';
-    rows.push(openRow(`<span class="task-title">${esc(label)}</span>${file}`,
-      `<p class="chain-note">${esc(ask)}</p>`));
+  const secs = thinkSecs(steps) || 2;
+  const rows = [`<div class="chain-row"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>`];
+  for (const st of steps) {
+    const t = cleanThought(st.text).replace(/\s+/g, ' ').trim();
+    if (t) rows.push(`<div class="chain-row"><div class="chain-line thought-line">${esc(t)}</div></div>`);
   }
   return rows.join('');
 }
@@ -2760,11 +2775,44 @@ function thoughtRowsHTML(steps, ctx) {
 const openRow = (inner, detail) => `<div class="chain-row"><button class="chain-line" data-action="chain-row">${inner}<i class="chev">${icon('chevron')}</i></button><div class="chain-detail"><div class="chain-detail-in">${detail}</div></div></div>`;
 
 /* Claude keeps a live state in the header — Mulling, Working, Wrangling — then reports what it did. */
-const LIVE_WORDS = ['Mulling', 'Thinking', 'Pondering', 'Noodling', 'Ruminating', 'Wrangling', 'Working'];
+const LIVE_WORDS = ['Thinking', 'Contemplating', 'Figuring', 'Crystallizing', 'Triangulating', 'Weighting', 'Honing', 'Mulling',
+  'Pondering', 'Cogitating', 'Musing', 'Sleuthing', 'Picturing', 'Sifting', 'Reckoning', 'Fathoming'];
 function liveWord(m) {
   const seed = [...String((m && m.id) || 'oracle')].reduce((a, c) => a + c.charCodeAt(0), 0);
   return LIVE_WORDS[seed % LIVE_WORDS.length];
 }
+/* The header is a gerund phrase like Claude's: "Weighing what the person means by …". */
+const cleanThought = t => String(t || '').replace(/\s+/g, ' ').replace(/^[-*\s]+/, '').trim();
+const isGerundLine = t => /^[A-Z]?[a-z]+ing\b/.test(cleanThought(t));
+function gerundize(line) {
+  const t = cleanThought(line).replace(/[.!?]+$/, '');
+  const words = t.split(' ');
+  const first = (words[0] || '').toLowerCase();
+  const rest = words.slice(1).join(' ');
+  if (/ing$/.test(first) && first.length > 4) return t;
+  let g;
+  if (/e$/.test(first) && !/ee$/.test(first) && first.length > 3) g = first.slice(0, -1) + 'ing';
+  else if (/^(plan|set|run|get|put|build|map|log|cut|ship|debug|fit)$/.test(first)) g = first + first.slice(-1) + 'ing';
+  else g = first + 'ing';
+  return (g.charAt(0).toUpperCase() + g.slice(1) + (rest ? ' ' + rest : '')).trim();
+}
+function thoughtHead(steps, ctx) {
+  const lines = steps.filter(s => s.kind === 'think').map(s => cleanThought(s.text)).filter(Boolean);
+  const reason = String((ctx && ctx.m && ctx.m.reasoning) || '').replace(/\s+/g, ' ').trim();
+  const pool = lines.concat(reason ? reason.split(/(?<=[.!?])\s+/).filter(Boolean) : []);
+  if (!pool.length) return '';
+  // Claude names the thought after where it landed: the last gerund line wins
+  for (let i = pool.length - 1; i >= 0; i--) {
+    if (isGerundLine(pool[i])) {
+      const t = cleanThought(pool[i]).replace(/[.!?]+$/, '');
+      return t.length > 58 ? t.slice(0, 55).trimEnd() + '…' : t;
+    }
+  }
+  const last = pool[pool.length - 1];
+  const g = gerundize(last);
+  return g.length > 58 ? g.slice(0, 55).trimEnd() + '…' : g;
+}
+
 function tookWords(ms) {
   const s = Math.max(1, Math.round(ms / 1000));
   if (s < 60) return `${s}s`;
@@ -2780,7 +2828,8 @@ function chainHTML(steps, open, live = '', thoughts, ctx) {
     // the verb and the clock, the way Claude heads a thought: "Mulling 27s"
     const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
     const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
-    return `<div class="chain-head static">${esc(liveWord(ctx && ctx.m))} ${liveTag || dur}</div>
+    const title = thoughtHead(steps, ctx);
+    return `<div class="chain-head static">${esc(live !== '' && !title ? liveWord(ctx && ctx.m) : (title || liveWord(ctx && ctx.m)))} ${liveTag || dur}</div>
       <div class="chain-body static"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
   }
   const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms ? ctx.m.meta.ms : 0;
@@ -2789,7 +2838,7 @@ function chainHTML(steps, open, live = '', thoughts, ctx) {
     ? `${esc(liveWord(ctx && ctx.m))}${liveTag}`
     : (done && sum === 'Worked' ? `Worked for ${tookWords(done)}` : `${esc(sum)}${done ? ` <span class="dur">${tookWords(done)}</span>` : ''}`);
   return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${head}<i class="chev">${icon('chevron')}</i></button>
-    <div class="chain-body"><div class="chain-inner">${quiet ? thoughtRowsHTML(steps, ctx) : chainRowsHTML(steps)}</div></div>`;
+    <div class="chain-body"><div class="chain-inner">${quiet ? thoughtRowsHTML(steps, ctx) : chainRowsHTML(steps, ctx)}</div></div>`;
 }
 
 // Split a reply into text / chain segments so several chains can be shown in order.
@@ -2947,7 +2996,7 @@ function paragraphs(str) {
    with it — the thinking under the first paragraph, the rest spread down the answer. */
 const W_ANALYSIS = /^(think|note|plan|search|web|browse|open|read|ask|question)$/;
 const W_LIST = /^\s*([-*+>|#]|\d+[.)])\s*/;
-function weaveChains(raw, synth, presentName) {
+function weaveChains(raw, synth, presentName, reasoning) {
   // One chain per reply, at the top, and it keeps growing while the work happens —
   // thoughts first, then every step the model took, then what it presented.
   const segs = splitBody(raw || '');
@@ -2958,10 +3007,25 @@ function weaveChains(raw, synth, presentName) {
   if (!lines.length) return raw;
   const text = segs.filter(s => s.type !== 'chain').map(s => s.text).join('\n\n').trim();
   if (!text) return raw;                                   // nothing but steps: leave it alone
-  const isPresent = l => /^present\s*\|/i.test(l);
-  const presents = lines.filter(isPresent);
-  if (!presents.length && presentName) lines.push(`present | ${presentName}`);
-  return '```chain\n' + lines.join('\n') + '\n```\n\n' + text + '\n';
+  const verbOf = l => l.split('|')[0].trim().toLowerCase();
+  const isThink = l => verbOf(l) === 'think' || verbOf(l) === 'note';
+  const isPresent = l => verbOf(l) === 'present';
+  if (!lines.some(isPresent) && presentName) lines.push(`present | ${presentName}`);
+  let thoughtLines = lines.filter(isThink);
+  const work = lines.filter(l => !isThink(l));
+  // no think line of its own? the model's reasoning becomes the thought chain
+  if (!thoughtLines.length && reasoning) {
+    const said = String(reasoning).replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/).filter(Boolean).slice(-3);
+    thoughtLines = said.map(t => `think | ${t.replace(/\|/g, ' ').slice(0, 200)}`);
+  }
+  const thoughts = thoughtLines;
+  const fence = ls => '```chain\n' + ls.join('\n') + '\n```';
+  // thoughts above the words, the work below them — two chains, like Claude
+  const parts = [];
+  if (thoughts.length) parts.push(fence(thoughts));
+  parts.push(text);
+  if (work.length) parts.push(fence(work));
+  return parts.join('\n\n') + '\n';
 }
 
 /* No chain block at all, but files were made? The work still gets a chain, built from
@@ -3014,11 +3078,12 @@ function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
   const artName0 = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
   // the same single chain while it streams as when it lands — it only grows
-  const woven = weaveChains(text, synthChain(m), artName0);
+  const woven = weaveChains(text, synthChain(m), artName0, (m && m.reasoning) || '');
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
-    const thoughts = (m.chain && m.chain.length) ? m.chain : [{ kind: 'think', text: '', secs: 2 }];
+    const reasoned = reasoningSteps(m);
+    const thoughts = (m.chain && m.chain.length) ? m.chain : (reasoned.length ? reasoned : [{ kind: 'think', text: '', secs: 2 }]);
     const top = thoughts.length
       ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true, live && !text ? String(Math.max(1, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '', true, chainCtx(m))}</div>`
       : '';
@@ -5480,5 +5545,5 @@ function init() {
 init();
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717b67d4ae6997b',t:'MTc5ODUzNTg1OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717b67d4ae6997b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717c9eaff37256c',t:'MTc5ODUzNjY1NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717c9eaff37256c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
