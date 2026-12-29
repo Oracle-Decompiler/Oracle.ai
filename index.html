@@ -75,7 +75,7 @@ svg{width:18px;height:18px;flex:none}
 
 .scroller{flex:0 1 0%;min-height:0;overflow-y:auto;overflow-anchor:none}
 .started .scroller{flex:1 1 0%}
-.thread{max-width:660px;margin:0 auto;padding:6px 20px 22px}
+.thread{max-width:744px;margin:0 auto;padding:6px 24px 24px}
 .stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;justify-content:safe center;padding:0 20px 48px;overflow-y:auto}
 .started .stage{flex:0 0 auto;overflow:visible;position:relative;padding:0 20px calc(10px + env(safe-area-inset-bottom))}
 .started .stage::before{content:"";position:absolute;left:0;right:12px;bottom:100%;height:22px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
@@ -224,7 +224,7 @@ button.done svg{animation:popIn .35s cubic-bezier(.2,.9,.3,1.7)}
 .error-card .row{justify-content:flex-start;margin:10px 0 0;flex-wrap:wrap}
 
 /* ───────── Markdown ───────── */
-.md{line-height:1.7;overflow-wrap:anywhere;font-size:14.5px}
+.md{line-height:1.72;overflow-wrap:anywhere;font-size:15px}
 .md>*+*{margin-top:11px}
 .md strong{font-weight:600;color:var(--strong)}
 .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{font-weight:600;line-height:1.35;letter-spacing:-.015em;color:var(--strong);margin-top:20px}
@@ -894,7 +894,7 @@ html[data-motion="off"] .spinner{animation:spin .9s linear infinite!important}
 .lib-cta.solid{background:var(--panel);border-color:var(--line-2)}
 .lib-cta.solid:hover{background:var(--hover-2)}
 .lib-cta svg{width:16px;height:16px}
-.lib-ideas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px;max-width:660px;margin:34px auto 0}
+.lib-ideas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px;max-width:744px;margin:34px auto 0}
 .lib-idea{display:flex;align-items:center;gap:13px;padding:11px 13px;border-radius:11px;text-align:left;width:100%}
 .lib-idea:hover{background:var(--hover)}
 .lib-idea .ib{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--muted);flex:none}
@@ -977,7 +977,7 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .cm-box button kbd{margin-left:auto}
 
 /* ═════════ Work chain (what it did before answering) ═════════ */
-.chain{margin:2px 0 12px;max-width:660px}
+.chain{margin:2px 0 12px;max-width:744px}
 .chain-head{display:flex;align-items:center;gap:7px;width:auto;padding:4px 2px;font-size:13.5px;color:var(--muted);text-align:left;border-radius:7px;line-height:1.45}
 .chain-head:hover{background:var(--hover);color:var(--strong)}
 .chain-head .chev{display:flex;transition:transform .2s}
@@ -1078,7 +1078,10 @@ html[data-motion="off"] .art-card:hover::after{animation:none;opacity:0}
 [data-icon="search"] .lens,[data-icon="newtask"] .pencil{
   transform-box:fill-box;transform-origin:center;transition:transform .6s cubic-bezier(.45,0,.2,1)}
 /* library: the book tips */
-.sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:translateY(-1.5px) rotate(-13deg)}
+.sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:translateY(-2px) rotate(-16deg);transform-origin:50% 88%}
+.sb-item:hover [data-icon="library"] svg,.sb-new:hover [data-icon="library"] svg{animation:bookBob .55s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bookBob{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-2.5px) rotate(-7deg)}70%{transform:translateY(1px) rotate(3deg)}100%{transform:translateY(0) rotate(0)}}
+.sb-item:hover span[data-icon],.sb-new:hover span[data-icon]{transform:scale(1.06)}
 /* projects: the plates lift away, one after the other */
 .sb-item:hover [data-icon="projects"] .middle,.sb-new:hover [data-icon="projects"] .middle{transform:translateY(-32px)}
 .sb-item:hover [data-icon="projects"] .top,.sb-new:hover [data-icon="projects"] .top{transform:translateY(-64px);transition-delay:.08s}
@@ -2685,7 +2688,7 @@ function chainRowsHTML(steps) {
       const nm = tidyName(s.name) || 'an app';
       return row(i, `Used <b class="chain-int">${esc(nm)}</b> integration`, `<p class="chain-note">${esc(nm)} was connected for this turn.</p>`);
     }
-    if (s.kind === 'present') return `<div class="chain-row" data-i="${i}"><button class="chain-line" data-action="present-file" data-file="${esc(s.file || '')}">Present a file${chip(s.file)}</button></div>`;
+    if (s.kind === 'present') return `<div class="chain-row" data-i="${i}"><div class="chain-line">Present a file${chip(s.file)}</div></div>`;
     if (s.kind === 'change') {
       const fields = s.fields.map(f => `<div class="chain-k">${esc(f.k)}</div><pre class="chain-val">${esc(f.v)}</pre>`).join('');
       const raw = `<details class="chain-raw"><summary>Raw data</summary><pre class="chain-res">${esc(JSON.stringify(Object.fromEntries(s.fields.map(f => [f.k, f.v])), null, 2))}</pre></details>`;
@@ -2877,17 +2880,22 @@ function weaveChains(raw, synth, presentName) {
   while (head < lines.length && W_ANALYSIS.test(verb(lines[head]))) head++;
   const first = head ? lines.slice(0, head) : [lines[0]];
   const rest = head ? lines.slice(head) : lines.slice(1);
-  const want = Math.min(paras.length, Math.min(5, Math.max(2, Math.ceil(lines.length / 2))));
   const isPresent = l => /^present$/i.test(verb(l));
-  const groups = [first.filter(l => !isPresent(l))];
-  const body2 = rest.filter(l => !isPresent(l));
-  const more = Math.max(1, want - 1);
-  const per = Math.max(1, Math.ceil(body2.length / more));
-  for (let i = 0; i < body2.length && groups.length < want; i += per) groups.push(body2.slice(i, i + per));
+  // the first chain is thoughts only — reads, plans, searches. Files and commands go below.
+  const thoughts = first.filter(l => !isPresent(l) && W_ANALYSIS.test(verb(l)));
+  const work = [...first, ...rest].filter(l => !isPresent(l) && !W_ANALYSIS.test(verb(l)));
+  const slots = Math.min(paras.length, Math.min(5, Math.max(2, Math.ceil(lines.length / 2))));
+  const groups = thoughts.length ? [thoughts] : [];
+  const room = Math.max(1, thoughts.length ? slots - 1 : slots);
+  const per = Math.max(1, Math.ceil(work.length / room));
+  for (let i = 0; i < work.length && groups.length < (thoughts.length ? slots : room); i += per) groups.push(work.slice(i, i + per));
+  if (!groups.length) return raw;
   const fence = ls => '```chain\n' + ls.join('\n') + '\n```';
   let out = paras.map((para, i) => (i < groups.length && groups[i].length ? `${para}\n\n${fence(groups[i])}` : para)).join('\n\n').trim();
   // the file comes last: its own little chain, sitting under the closing words
-  if (presentName) out += `\n\n${fence([`present | ${presentName}`])}`;
+  const presents = [...first, ...rest].filter(isPresent);
+  const finalPresent = presents.length ? presents : (presentName ? [`present | ${presentName}`] : []);
+  if (finalPresent.length) out += `\n\n${fence(finalPresent)}`;
   return out + '\n';
 }
 
@@ -4613,6 +4621,7 @@ const ACTIONS = {
     // Opening it means "let me read this": stop running ahead, unless the thought is all there is yet.
     if (!msg.classList.contains('live') || $('.md', msg).classList.contains('streaming')) stickToBottom = false;
     if (think.classList.contains('live')) { body.pinned = true; body.scrollTop = body.scrollHeight; }
+    else { body.pinned = false; body.scrollTop = 0; }   // a finished thought opens at its first line
     fades(body);
     setTimeout(() => { fades(body); if (!stickToBottom) showWhole(think); updateArrow(); }, calm.matches ? 0 : 450);
   },
@@ -5367,6 +5376,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a716400b0ee33c2d',t:'MTc5ODUyMDUyMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a716400b0ee33c2d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71654fd3a82cc15',t:'MTc5ODUyMTM3OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71654fd3a82cc15',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
