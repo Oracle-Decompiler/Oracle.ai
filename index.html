@@ -984,13 +984,20 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .art-card .art-txt{min-width:0}
 .art-card .art-txt b{display:block;font-weight:500;font-size:13.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .art-card .art-txt small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
-.art-card .art-ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;color:#fff;
-  transition:transform .42s cubic-bezier(.34,1.56,.64,1),box-shadow .34s ease,filter .24s ease}
+.art-card .art-ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;color:var(--muted);background:var(--hover-2);border:1px solid var(--line-2);
+  transition:transform .42s cubic-bezier(.34,1.56,.64,1),box-shadow .34s ease,color .2s ease,border-color .2s ease}
 .art-card .art-ic svg{width:16px;height:16px}
-.art-card[data-kind="code"] .art-ic{background:linear-gradient(160deg,#8b7cf6,#5b4bd6)}
-.art-card[data-kind="image"] .art-ic{background:linear-gradient(160deg,#f2777a,#c8474c)}
-.art-card[data-kind="doc"] .art-ic{background:linear-gradient(160deg,#5b9df9,#2f6fd0)}
-.art-card[data-kind="diagram"] .art-ic{background:linear-gradient(160deg,#f2a35c,#d0702c)}
+.art-card:hover .art-ic{color:var(--strong);border-color:var(--line-2)}
+.art-card.pending{cursor:default}
+.art-card.pending .art-txt small{color:var(--muted)}
+.art-card.pending:hover{transform:none;box-shadow:none;border-color:var(--line-2);background:var(--panel)}
+.art-card.pending:hover::after{animation:none;opacity:0}
+.art-write{margin-left:auto;display:flex;align-items:center;gap:3px;padding-right:4px}
+.art-write i{width:4px;height:4px;border-radius:50%;background:var(--muted);animation:artWrite 1s ease-in-out infinite}
+.art-write i:nth-child(2){animation-delay:.15s}
+.art-write i:nth-child(3){animation-delay:.3s}
+@keyframes artWrite{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+html[data-motion="off"] .art-write i{animation:none;opacity:.7}
 .art-card .art-dl{margin-left:auto;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--faint);background:transparent;flex:none;opacity:.55;transition:opacity .2s ease,color .2s ease,background .2s ease,transform .3s cubic-bezier(.34,1.56,.64,1)}
 .art-card .art-dl svg{width:15px;height:15px}
 .art-card:hover .art-dl{opacity:1}
@@ -2394,6 +2401,12 @@ const artKind = a => ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(a.lan
   : ['md', 'markdown', 'txt'].includes(a.lang) ? 'doc' : 'code';
 const artKindLabel = a => ({ code: 'Code', image: 'Image', doc: 'Document', diagram: 'Diagram' })[artKind(a)];
 
+const ART_MIN = 90;
+const guessArtName = (lang, code) => {
+  const named = /(?:\/\/|#|<!--)?\s*([\w-]+\.(?:jsx?|tsx?|html|css|py|json|md|sql|sh|svg|mermaid))/.exec(String(code).slice(0, 300));
+  return named ? named[1] : (ART_NAMES[lang] || `snippet.${lang || 'txt'}`);
+};
+
 function extractArtifacts(content) {
   const out = [];
   const re = /```([\w+-]*)\n([\s\S]*?)```/g;
@@ -2401,10 +2414,9 @@ function extractArtifacts(content) {
   while ((m = re.exec(content || ''))) {
     if ((m[1] || '').toLowerCase() === 'chain') continue;
     const code = m[2].trim();
-    if (code.length < 90) continue;
+    if (code.length < ART_MIN) continue;
     const lang = (m[1] || 'txt').toLowerCase().split(':')[0];
-    const named = /(?:\/\/|#|<!--)?\s*([\w-]+\.(?:jsx?|tsx?|html|css|py|json|md|sql|sh|svg|mermaid))/.exec(code.slice(0, 300));
-    out.push({ lang, code, name: named ? named[1] : (ART_NAMES[lang] || `snippet.${lang || 'txt'}`), label: ART_LABELS[lang] ? `the ${ART_LABELS[lang]}` : '' });
+    out.push({ lang, code, name: guessArtName(lang, code), label: ART_LABELS[lang] ? `the ${ART_LABELS[lang]}` : '' });
   }
   const seen = new Set();
   return out.filter(a => { const k = a.name + '\u0000' + a.code; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 4);
@@ -2560,18 +2572,30 @@ const plainOf = c => String(c || '').replace(new RegExp(CHAIN_RE.source, 'g'), '
 
 // A code block that became an artifact turns into its card exactly where it sits,
 // so the reply never reflows when the stream ends.
+// A file-sized code block is part of the chain's work, not prose: it is drawn as its card from
+// the very first line, so nothing streams as a huge code block and nothing jumps when it ends.
+function pendingCardHTML(lang, code) {
+  const a = { lang: lang || 'txt', code, name: guessArtName(lang, code) };
+  const k = artKind(a);
+  return `<div class="art-card pending" data-kind="${k}" aria-busy="true">
+      <span class="art-ic">${icon(ART_ICONS[k] || 'code')}</span>
+      <span class="art-txt"><b>${esc(a.name)}</b><small>Writing the file…</small></span>
+      <span class="art-write" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
+}
+
 function renderSegment(text, m) {
   const arts = (m && m.arts) || [];
-  if (!arts.length) return renderMarkdown(text);
-  const re = /```([\w+-]*)\n([\s\S]*?)```/g;
+  const re = /```([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:```|$)/g;
   let out = '', last = 0, mm, hit = false;
   while ((mm = re.exec(text))) {
-    if ((mm[1] || '').toLowerCase() === 'chain') continue;
-    const i = arts.findIndex(a => a.code === mm[2].trim());
-    if (i < 0) continue;
+    const lang = (mm[1] || '').toLowerCase();
+    if (lang === 'chain') continue;
+    const code = mm[2].trim();
+    if (code.length < ART_MIN) continue;
     hit = true;
     if (mm.index > last) out += renderMarkdown(text.slice(last, mm.index));
-    out += artCardHTML(arts[i], i, m.id, true);
+    const i = arts.findIndex(a => a.code === code);
+    out += i >= 0 ? artCardHTML(arts[i], i, m.id, true) : pendingCardHTML(lang, code);
     last = mm.index + mm[0].length;
   }
   if (!hit) return renderMarkdown(text);
@@ -2588,13 +2612,24 @@ function bodyHTML(text, m, live) {
     return top + renderSegment(text || '', m);
   }
   let chainNo = -1;
-  return segs.map(s => {
+  const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
+  return segs.map((s, segIdx) => {
     if (s.type === 'text') return renderSegment(s.text, m);
     chainNo++;
     const idx = chainNo;
-    const steps = parseChainSteps(s.block);
+    let steps = parseChainSteps(s.block);
     const open = !!(m.chainOpen && m.chainOpen[idx]);
     const isLast = segs[segs.length - 1] === s;
+    // a file the reply actually made joins the chain, even if the model forgot to log it
+    if (segIdx === lastChainIdx && m.arts && m.arts.length) {
+      const known = new Set(steps.map(x => (x.file || '').toLowerCase()).filter(Boolean));
+      m.arts.forEach(a => {
+        const nm = (a.name || '').toLowerCase();
+        if (!nm || known.has(nm)) return;
+        known.add(nm);
+        steps.push({ kind: 'create', file: a.name, label: `Created ${ART_LABELS[a.lang] || 'the file'}` });
+      });
+    }
     const secs = live && isLast ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
     return `<div class="chain${open ? ' open' : ''}" data-ci="${idx}">${chainHTML(steps, open, secs)}</div>`;
   }).join('');
@@ -4455,7 +4490,7 @@ function openLibMenu(kind, anchor) {
 /* ═════════════════════════ Discord sign-in and first-run onboarding ═════════════════════════ */
 const DISCORD = {
   id: '1513103827723878470',
-  redirect: 'https://mythos-646yxnxh.edgeone.dev/',
+  redirect: 'https://oracle-ai-web.vercel.app/',
   scope: 'identify email',
 };
 const DISCORD_MARK = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="color:#5865F2"><path d="M20.317 4.369a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.6 12.6 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>';
