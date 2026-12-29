@@ -1039,7 +1039,7 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 button.chain-line:hover{background:var(--hover)}
 .chain-line{cursor:default}
 .chain-line .ph{width:14px;height:14px;flex:none;opacity:.5;margin-right:2px}
-.chain-row{animation:rowIn .34s cubic-bezier(.22,.61,.36,1) both;animation-delay:var(--d,0s)}
+.chain-row{animation:rowIn .34s cubic-bezier(.22,.61,.36,1) both}
 .chain-row.settled{animation:none}
 @keyframes rowIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .chain-line .chev{display:flex;color:var(--faint);margin-left:auto}
@@ -2893,7 +2893,7 @@ function agentBodyHTML(steps, ctx, live) {
   const notice = failCount >= 3
     ? `<div class="chain-row ag-stop"><div class="chain-line">${phIcon('ask')}<span class="ag-text">Stopped after 3 failed tool calls.</span></div></div>`
     : '';
-  return routeRowHTML(ctx) + planRow + rows + notice;
+  return planRow + rows + notice;
 }
 
 function thoughtRowsHTML(steps, ctx) {
@@ -3147,7 +3147,9 @@ function liftCode(steps) {
 function reasoningSteps(m) {
   const raw = String((m && m.reasoning) || '').replace(/\s+/g, ' ').trim();
   if (!raw) return [];
-  const parts = raw.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 4);
+  // only sentences that are finished: a half-written line would change identity every chunk
+  const ready = /[.!?]\s*$/.test(raw) ? raw : raw.replace(/[^.!?]*$/, '').trim();
+  const parts = (ready || raw).split(/(?<=[.!?])\s+/).filter(Boolean).slice(0, 4);
   return parts.map(t => ({ kind: 'think', text: t.length > 160 ? t.slice(0, 157).trimEnd() + '…' : t, secs: 0 }));
 }
 
@@ -3162,7 +3164,12 @@ function chainCtx(m) {
 
 /* Every row gets an arrival number the first time it is seen, and rows are revealed
    by that number — so a batch that lands late still appears one at a time. */
-const rowKey = s => `${s.kind}|${s.file || ''}|${String(s.text || s.query || s.request || s.label || s.title || '').slice(0, 48)}`;
+const rowKey = s => {
+  const k = s.kind === 'think' || s.kind === 'note' ? 'think' : s.kind;
+  const body = k === 'think' ? String(s.text || '').slice(0, 28)
+    : String(s.file || s.query || s.request || s.name || '').slice(0, 48);
+  return `${k}|${body}`;
+};
 
 function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
@@ -3176,10 +3183,16 @@ function bodyHTML(text, m, live) {
   // while it streams there may be only the model's own chain block: the thoughts still
   // belong on top of the reply, so they are put there straight away
   const firstSegs = splitBody(woven || '');
-  const anyThink = firstSegs.filter(x => x.type === 'chain').some(x => parseChainSteps(x.block).some(st => st.kind === 'think'));
-  if (live && firstSegs.some(x => x.type === 'chain') && !anyThink) {
-    const said = reasoningSteps(m);
-    if (said.length) woven = '```chain\n' + said.map(x => `think | ${String(x.text).replace(/\|/g, ' ')}`).join('\n') + '\n```\n\n' + woven;
+  const said = reasoningSteps(m);
+  if (live && said.length) {
+    const chainText = firstSegs.filter(x => x.type === 'chain').map(x => x.block).join('\n');
+    const extra = said.filter(x => !chainText.includes(String(x.text).slice(0, 24)));
+    if (extra.length) {
+      const add = extra.map(x => `think | ${String(x.text).replace(/\|/g, ' ')}`).join('\n');
+      // into the model's own block, so there is still only one box
+      if (/```chain\n/.test(woven)) woven = woven.replace(/```chain\n/, '```chain\n' + add + '\n');
+      else woven = '```chain\n' + add + '\n```\n\n' + woven;
+    }
   }
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
@@ -3311,7 +3324,10 @@ function settleRows(md, m) {
   const prev = m.settled || [];
   chains.forEach((c, i) => {
     const was = prev[i] || 0;
-    [...c.querySelectorAll('.chain-row')].forEach((r, j) => { if (j < was) r.classList.add('settled'); });
+    [...c.querySelectorAll('.chain-row')].forEach((r, j) => {
+      if (j < was) { r.classList.add('settled'); r.style.removeProperty('--d'); }
+      else r.style.setProperty('--d', `${Math.min(9, j - was) * 0.16}s`);   // one after another
+    });
   });
   m.settled = chains.map(c => c.querySelectorAll('.chain-row').length);
 }
@@ -3394,6 +3410,16 @@ function paintBot(el, chat, m) {
   if (m.content && tail && m.content.length > tail) {
     if (shownText === text && live && (m.rowTick || 1) <= liveRows()) shownText = m.content.slice(0, tail);
   }
+  // the reveal clock starts when the first row appears and never rewinds
+  if (live) {
+    if (!m.t0) m.t0 = Date.now();
+    if (!m.revealTimer) {
+      m.revealTimer = setInterval(() => {
+        if (running.get(chat.id)?.msgId === m.id) refreshBot(chat, m);
+        else { clearInterval(m.revealTimer); m.revealTimer = 0; }
+      }, 400);
+    }
+  } else if (m.revealTimer) { clearInterval(m.revealTimer); m.revealTimer = 0; }
   // the clock keeps moving even while the model is silent — a two-node edit, not a repaint
   if (live && !m.heartbeat) {
     m.heartbeat = setInterval(() => {
@@ -5673,6 +5699,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71c8641f8f19d22',t:'MTc5ODU4NjMxMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71c8641f8f19d22',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71c9cf93e0ccc5a',t:'MTc5ODU4NzI0Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71c9cf93e0ccc5a',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
