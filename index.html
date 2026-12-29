@@ -2659,16 +2659,15 @@ function chainSummary(steps) {
   const ints = [...new Set(steps.filter(s => s.kind === 'integration').map(s => tidyName(s.name)).filter(Boolean))];
   if (ints.length === 1) bits.push(`used ${ints[0]} integration`);
   else if (ints.length > 1) bits.push(`used ${ints.slice(0, 2).join(' and ')}`);
+  if (n('create')) bits.push(`created ${plural(n('create'), 'file')}`);
+  if (n('edit')) bits.push(`edited ${plural(n('edit'), 'file')}`);
+  if (n('change')) bits.push('made changes');
   if (n('run')) bits.push(`ran ${plural(n('run'), 'command')}`);
   if (n('search')) bits.push(n('search') === 1 ? 'searched the web' : `searched the web ${n('search')} times`);
   if (n('browse')) bits.push('opened the page');
   if (n('verify')) bits.push(n('verify') === 1 ? 'checked the result' : `checked the result ${n('verify')} times`);
-  if (n('create')) bits.push(`created ${plural(n('create'), 'file')}`);
-  if (n('edit')) bits.push(`edited ${plural(n('edit'), 'file')}`);
-  if (n('change')) bits.push('made changes');
-  if (n('present')) bits.push('shared files');
+  if (n('present')) bits.push('presented the file');
   const tSecs = steps.filter(s => s.kind === 'think').reduce((a, s) => a + (s.secs || Math.max(2, Math.round((s.text || '').length / 20))), 0);
-  if (tSecs) bits.unshift(`thought for ${tSecs}s`);
   if (!bits.length && n('note')) bits.push(n('note') === 1 ? 'worked through it' : `worked through ${n('note')} steps`);
   const made = [...new Set(steps.filter(s => s.kind === 'create' && s.file).map(s => s.file))];
   if (made.length === 1 && steps.length <= 3 && steps.every(s => ['create', 'edit', 'verify', 'change', 'present'].includes(s.kind)))
@@ -2693,14 +2692,7 @@ function chainRowsHTML(steps) {
   const chip = f => (f ? ` <span class="chain-chip">${esc(f)}</span>` : '');
   const clip = t => (t && t.length > 78 ? t.slice(0, 75).trimEnd() + '…' : t);
   return steps.map((s, i) => {
-    if (s.kind === 'think') {
-      const t = (s.text || '').replace(/\s+/g, ' ').trim();
-      const secs = s.secs || Math.max(2, Math.round(t.length / 20));
-      // one duration for the whole thought, then the thoughts as plain lines
-      const dur = i === steps.findIndex(x => x.kind === 'think')
-        ? `<div class="chain-row" data-i="${i}"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>` : '';
-      return dur + (t ? `<div class="chain-row" data-i="${i}"><div class="chain-line thought-line">${esc(clip(t))}</div></div>` : '');
-    }
+    if (s.kind === 'think') return '';   // thinking never prints inside the chain
     if (s.kind === 'run') return row(i, 'Ran a command',
       `<div class="chain-term"><div class="chain-term-head">${icon('code')}<span>Used bash</span></div><pre class="chain-cmd"><span class="chain-prompt">$</span>${esc(s.request)}</pre>${s.response ? `<pre class="chain-out">${esc(s.response)}</pre>` : '<pre class="chain-out chain-none">No output.</pre>'}</div>`);
     if (s.kind === 'search') return row(i, `Searched <span class="chain-chip">${esc(s.query)}</span>`,
@@ -2742,12 +2734,8 @@ const thinkSecs = steps => steps.filter(s => s.kind === 'think')
 
 /* Thoughts are somewhere to read, not a control: plain lines, nothing to click. */
 function thoughtRowsHTML(steps, ctx) {
-  const secs = thinkSecs(steps) || 2;
-  const rows = [`<div class="chain-row"><div class="chain-line thought-dur">Thought for ${secs}s</div></div>`];
-  for (const st of steps) {
-    const t = String(st.text || '').replace(/\s+/g, ' ').trim();
-    if (t) rows.push(`<div class="chain-row"><div class="chain-line thought-line">${esc(t)}</div></div>`);
-  }
+  // no thought sentences: the chain says what it did, not what it muttered
+  const rows = [];
   // memory got used to answer this: say so, the way Claude does
   const chat = ctx && ctx.chat;
   if (chat && state.settings.memory !== false) {
@@ -2789,11 +2777,10 @@ function chainHTML(steps, open, live = '', thoughts, ctx) {
   const quiet = thoughts || steps.every(s => s.kind === 'think' || s.kind === 'note');
   const liveTag = live !== '' ? ` <span class="dur live">${esc(live)}s</span>` : '';
   if (quiet) {
-    // direct, not foldable: the title, then what it thought, always in view
-    const title = thoughtTitle(steps);
+    // the verb and the clock, the way Claude heads a thought: "Mulling 27s"
     const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
     const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
-    return `<div class="chain-head static">${esc(title || (live !== '' ? liveWord(ctx && ctx.m) : 'Thought'))} ${liveTag || dur}</div>
+    return `<div class="chain-head static">${esc(liveWord(ctx && ctx.m))} ${liveTag || dur}</div>
       <div class="chain-body static"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
   }
   const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms ? ctx.m.meta.ms : 0;
@@ -3031,7 +3018,7 @@ function bodyHTML(text, m, live) {
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
-    const thoughts = (m.chain && m.chain.length) ? m.chain : reasoningSteps(m);
+    const thoughts = (m.chain && m.chain.length) ? m.chain : [{ kind: 'think', text: '', secs: 2 }];
     const top = thoughts.length
       ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true, live && !text ? String(Math.max(1, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '', true, chainCtx(m))}</div>`
       : '';
@@ -3058,18 +3045,15 @@ function bodyHTML(text, m, live) {
     // a presenting row only exists when a file really is presented
     if (!(m.arts && m.arts.length)) steps = steps.filter(x => x.kind !== 'present');
     // the model's reasoning joins the chain's own Thought row
-    if (idx === 0 && m.reasoning) {
-      // the model's reasoning becomes its own lines, never a run-on appended to one
-      const extra = reasoningSteps(m).filter(x => !steps.some(y => y.kind === 'think' && (y.text || '').trim() === x.text.trim()));
-      const at = steps.findIndex(x => x.kind === 'think');
-      if (at < 0) steps.unshift(...extra);
-      else steps.splice(at + steps.filter(x => x.kind === 'think').length, 0, ...extra);
+    // reasoning stays out of the chain: it is not printed, it only supplies the clock
+    if (idx === 0 && m.reasoning && !steps.some(x => x.kind === 'think')) {
+      steps.unshift({ kind: 'think', text: '', secs: Math.max(2, Math.round((m.meta?.thinkMs || 4000) / 1000)) });
     }
     if (!steps.length) return '';
     if (segIdx === lastChainIdx) steps = steps.slice(0, rowBudget(steps));
     if (tail && segIdx === onlyChain) steps = steps.slice(0, tail.at);
     const lifted = liftCode(steps);
-    const open = !!(m.chainOpen && m.chainOpen[idx]) || steps.every(x => x.kind === 'think' || x.kind === 'note');
+    const open = m.chainOpen && m.chainOpen[idx] !== undefined ? !!m.chainOpen[idx] : true;
     const isLast = segs[segs.length - 1] === s;
     // a live chain always shows its live state, wherever it sits in the reply
     const secs = live ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
@@ -5496,5 +5480,5 @@ function init() {
 init();
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717a666be826e8e',t:'MTc5ODUzNTE5OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717a666be826e8e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717b67d4ae6997b',t:'MTc5ODUzNTg1OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717b67d4ae6997b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
