@@ -306,6 +306,14 @@ button.done svg{animation:popIn .35s cubic-bezier(.2,.9,.3,1.7)}
 .menu-styles>span{font-size:11.5px;color:var(--faint);width:100%}
 .menu-styles .chip{padding:3px 9px;font-size:12px}
 .menu-list{overflow-y:auto;padding:4px 6px 8px;min-height:60px}
+.menu-sep{height:1px;margin:6px 8px;background:var(--line)}
+.menu-val{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px}
+.menu-val svg{width:14px;height:14px;transform:rotate(-90deg);opacity:.7}
+.menu-back{border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px}
+.menu-back > svg{transform:rotate(90deg);width:14px;height:14px}
+.effort-tag{font-style:normal;font-size:11.5px;color:var(--faint);margin-left:2px}
+.menu-note{padding:10px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.5}
+.menu-note.tight{border:0;padding:2px 14px 8px;font-size:11.5px}
 .menu.opening .menu-list>*{animation:rise .3s ease backwards;animation-delay:calc(var(--i,0) * 18ms)}
 .menu-label{font-size:11.5px;font-weight:500;color:var(--faint);padding:9px 10px 4px}
 .menu-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:7px 10px;border-radius:9px;font-size:13.5px}
@@ -1465,8 +1473,18 @@ const AUTO = 'auto';
    tried in order if the first one is busy — so a name is always a real answer. */
 const FABLE = {
   'oracle:fable-3.1': { name: 'Oracle Fable 3.1', sub: 'Fast, steady answers · free', chain: ['kilo:upstage/solar-mini-4-5-free', 'kilo:kilo-auto/free', 'kilo:openrouter/free', 'ovh:Qwen3.8-27B', 'ovh:gpt-oss-120b', 'ovh:Meta-Llama-3_3-70B-Instruct'] },
-  'oracle:fable-3.4': { name: 'Oracle Fable 3.4', sub: 'Deeper reasoning · free', chain: ['kilo:kilo-auto/free', 'kilo:openrouter/free', 'kilo:upstage/solar-mini-4-5-free', 'ovh:Qwen3.8-27B', 'ovh:gpt-oss-120b', 'ovh:Meta-Llama-3_3-70B-Instruct'] },
+  'oracle:fable-3.4': { name: 'Oracle Fable 3.4', sub: 'Deeper reasoning · free', chain: ['kilo:kilo-auto/free', 'kilo:openrouter/free', 'kilo:upstage/solar-mini-4-5-free', 'ovh:gpt-oss-120b', 'ovh:Qwen3.8-27B', 'ovh:Meta-Llama-3_3-70B-Instruct'] },
+  'oracle:fable-3.6': { name: 'Oracle Fable 3.6', sub: 'Balanced · best for most work · free', chain: ['kilo:kilo-auto/free', 'kilo:openrouter/free', 'kilo:nvidia/nemotron-3.5-super-vl:free', 'ovh:gpt-oss-120b', 'ovh:Qwen3.8-27B', 'ovh:Meta-Llama-3_3-70B-Instruct'] },
+  'oracle:mythos-4.1': { name: 'Oracle Mythos 4.1', sub: 'Deepest reasoning · long builds · free', chain: ['kilo:kilo-auto/free', 'kilo:nvidia/nemotron-3.5-super-vl:free', 'kilo:openrouter/free', 'ovh:gpt-oss-120b', 'ovh:Meta-Llama-3_3-70B-Instruct', 'ovh:Qwen3.8-27B'] },
 };
+/* Effort changes how hard the free models are pushed. */
+const EFFORTS = [
+  ['low', 'Low', 'Quick answers, fewer steps'],
+  ['medium', 'Medium', 'Recommended', true],
+  ['high', 'High', 'Thinks harder, more chain steps'],
+  ['extra', 'Extra', 'Slowest, most thorough — best for big builds'],
+];
+const effortHint = () => ({ low: 'none', medium: 'low', high: 'medium', extra: 'high' })[state.settings.effort || 'medium'] || 'low';
 const FABLE_DEFAULT = 'oracle:fable-3.1';
 const isFable = key => !!FABLE[key];
 // "Oracle Auto" tries these in order until one answers (fastest and strongest first).
@@ -1521,6 +1539,7 @@ const DEFAULTS = {
   enterToSend: true,
   motion: 'on',
   name: '',
+  effort: 'medium',
   design: 2,
 };
 
@@ -1543,7 +1562,7 @@ if (saved.design !== 3) {
 }
 // v4: the picker only offers Oracle's own two models; anything older becomes the default.
 if (saved.design !== 4) {
-  if (saved.models && !['oracle:fable-3.1', 'oracle:fable-3.4'].includes(saved.models.free)) saved.models.free = 'oracle:fable-3.1';
+  if (saved.models && !Object.keys(FABLE).includes(saved.models.free)) saved.models.free = 'oracle:fable-3.1';
   saved.design = 4;
 }
 const state = {
@@ -1796,7 +1815,10 @@ const freeList = () => state.freeModels?.length ? state.freeModels : KILO_DEFAUL
 const isVisionKey = key => [...freeList(), ...KILO_DEFAULTS, ...OVH_MODELS].some(m => m.key === key && m.vision);
 
 /* Ordered list of endpoints to try. Free mode falls back automatically when one is busy. */
-function buildRoutes(needsVision) {
+const HARD_RE = /\b(build|create|make|design|code|coding|app|application|website|site|page|game|dashboard|clone|component|function|script|python|javascript|typescript|react|html|css|api|debug|fix|refactor|optimi[sz]e|algorithm|sql|backend|frontend|full[- ]?stack|deploy|animate|animation|svg|canvas|three\.?js|tailwind)\b/i;
+const isHardPrompt = text => HARD_RE.test(String(text || '')) && String(text || '').length > 24;
+
+function buildRoutes(needsVision, hard) {
   const { provider, models } = state.settings;
   if (provider !== 'free') {
     const model = models[provider].trim();
@@ -1808,7 +1830,7 @@ function buildRoutes(needsVision) {
   // so these routes get a shortened history (see fitHistory) and spend nothing on hidden thinking.
   const ovh = model => ({
     via: 'OVHcloud', url: `${OVH}/chat/completions`, model, headers: {}, stream: true, idle: 40000, limit: 980,
-    extra: /qwen/i.test(model) ? { reasoning_effort: 'none' } : /gpt-oss/i.test(model) ? { reasoning_effort: 'low' } : null,
+    extra: /qwen/i.test(model) ? { reasoning_effort: 'none' } : /gpt-oss/i.test(model) ? { reasoning_effort: effortHint() } : null,
   });
   // Last resort: Pollinations, also keyless and free, so a busy gateway never leaves you with nothing.
   const polli = () => ({ via: 'Pollinations', url: 'https://text.pollinations.ai/openai', model: 'openai', headers: {}, stream: true, idle: 50000 });
@@ -1816,8 +1838,9 @@ function buildRoutes(needsVision) {
   const chosen = models.free || FABLE_DEFAULT;
   let list;
   if (isFable(chosen) || chosen === AUTO) {
-    // one visible name, many hidden shoulders to lean on
-    list = (FABLE[chosen]?.chain || AUTO_CHAIN).map(pick);
+    // one visible name, every free model behind it — the strong ones come first for real work
+    const base = (FABLE[chosen]?.chain || AUTO_CHAIN).map(pick);
+    list = hard ? [...base].sort((a, b) => (b.model.includes('kilo-auto') ? 1 : 0) - (a.model.includes('kilo-auto') ? 1 : 0)) : base;
   } else if (chosen.startsWith('ovh:')) {
     // Someone who picked the privacy-friendly host stays on it.
     const pool = needsVision ? ['ovh:Qwen3.8-27B'] : OVH_MODELS.map(m => m.key);
@@ -1852,7 +1875,8 @@ function systemPrompt() {
     instructions.trim() && `The user's own instructions: ${instructions.trim()}`,
     state.account?.role && `The user's role is ${state.account.role}.`,
     state.settings.webSearch !== false && 'Web search is on in the composer. You cannot browse, so when a question needs live facts, say what you know and note it may be out of date.',
-    state.settings.smartChain !== false && 'Show your work as you go, with one or more fenced chain blocks (use a new block each time the work changes stage, then keep writing):\n```chain\nread | SKILL.md | Read the design guidance\nintegration | Claude Docs\nthink | Settled the layout | Two cards, one side panel.\nnote | Picking the spacing | Tight, Claude-like gaps.\nrun | python3 -c "print(39*34)" | 1326\nsearch | react 19 use hook | Found the docs page.\ncreate | App.jsx | the React component\nedit | styles.css | tightened the spacing\nchange | Name | Chain Style Design\nchange | Markdown | # Chain Style Design\npresent | App.jsx\n```\nLine types: think, read, create, edit, present, run, search, integration, change, note. Open with a think line whenever you reasoned something out, so the chain starts with Thought for Ns and is not only file steps. 2 to 5 lines per block, only steps that mattered. The app draws them as a chain and hides the block.',
+    `Effort: ${state.settings.effort || 'medium'}. ${state.settings.effort === 'low' ? 'Keep it brisk — answer, don\'t linger.' : state.settings.effort === 'extra' ? 'Work thoroughly: plan, build, check the result, then present the file. Long builds are welcome.' : 'Balance speed and thoroughness.'}`,
+    state.settings.smartChain !== false && 'Show your work as you go, with one or more fenced chain blocks (use a new block each time the work changes stage, then keep writing):\n```chain\nread | SKILL.md | Read the design guidance\nintegration | Claude Docs\nthink | Settled the layout | Two cards, one side panel.\nnote | Picking the spacing | Tight, Claude-like gaps.\nrun | python3 -c "print(39*34)" | 1326\nsearch | react 19 use hook | Found the docs page.\ncreate | App.jsx | the React component\nedit | styles.css | tightened the spacing\nchange | Name | Chain Style Design\nchange | Markdown | # Chain Style Design\npresent | App.jsx\n```\nLine types: think, read, create, edit, present, run, search, integration, change, note. Open with a think line whenever you reasoned something out, so the chain starts with Thought for Ns and is not only file steps. 2 to 5 lines per block, only steps that mattered. For anything longer than one step, use SEVERAL blocks, one per stage of the work: plan, then build, then check, then present. More verbs: verify | the page renders correctly | No console errors, browse | the docs page | Found the API shape, fix | app.js | Fixed the listener, ask | Do you want dark mode too. The app draws each block as its own chain and hides the block.',
     state.settings.memory !== false && (() => {
       const past = state.chats.filter(c => c.messages.length).slice(0, 3).map(c => c.title);
       return past.length ? `Memory is on. Recent chats on this device: ${past.join('; ')}.` : 'Memory is on.';
@@ -2082,7 +2106,8 @@ async function generate(chat, bot, { resume = false } = {}) {
 
   const recentUsers = chat.messages.filter(m => m.role === 'user').slice(-3);
   const needsVision = recentUsers.some(m => m.attachments?.some(a => a.type === 'image' && a.data));
-  const routes = buildRoutes(needsVision);
+  const hard = isHardPrompt(recentUsers.map(m => m.content).join(' '));
+  const routes = buildRoutes(needsVision, hard);
   let failure = null, tooLong = false;
 
   for (let i = 0; i < routes.length; i++) {
@@ -2442,6 +2467,11 @@ function parseChainSteps(block) {
       return steps.push({ kind: 'think', text, secs });
     }
     if (kind === 'search' || kind === 'web') return steps.push({ kind: 'search', query: p[1] || '', detail: p[2] || '' });
+    if (kind === 'browse' || kind === 'open') return steps.push({ kind: 'browse', query: p[1] || p[2] || '', detail: p[2] || '' });
+    if (kind === 'verify' || kind === 'test' || kind === 'check') return steps.push({ kind: 'verify', text: p[1] || 'Checked the result', detail: p[2] || '' });
+    if (kind === 'fix' || kind === 'debug') return steps.push({ kind: 'edit', file: p[1] || 'file', label: p[2] || 'Fixed it' });
+    if (kind === 'share') return steps.push({ kind: 'present', file: p[1] || '' });
+    if (kind === 'ask' || kind === 'question') return steps.push({ kind: 'ask', text: p[1] || '', detail: p[2] || '' });
     if (kind === 'create' || kind === 'write') return steps.push({ kind: 'create', file: p[1] || 'file', label: p[2] || '' });
     if (kind === 'edit') return steps.push({ kind: 'edit', file: p[1] || 'file', label: p[2] || '' });
     if (kind === 'present' || kind === 'share') return steps.push({ kind: 'present', file: p[1] || '' });
@@ -2574,6 +2604,8 @@ function chainSummary(steps) {
   else if (ints.length > 1) bits.push(`used ${ints.slice(0, 2).join(' and ')}`);
   if (n('run')) bits.push(`ran ${plural(n('run'), 'command')}`);
   if (n('search')) bits.push(n('search') === 1 ? 'searched the web' : `searched the web ${n('search')} times`);
+  if (n('browse')) bits.push('opened the page');
+  if (n('verify')) bits.push(n('verify') === 1 ? 'checked the result' : `checked the result ${n('verify')} times`);
   if (n('create')) bits.push(`created ${plural(n('create'), 'file')}`);
   if (n('edit')) bits.push(`edited ${plural(n('edit'), 'file')}`);
   if (n('change')) bits.push('made changes');
@@ -2585,7 +2617,7 @@ function chainSummary(steps) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-const ACTIVITY = { think: 'Thinking it through', read: 'Reading a file', run: 'Running a command', search: 'Searching the web', create: 'Creating a file', edit: 'Editing a file', integration: 'Using an integration', change: 'Making changes', present: 'Sharing a file', note: 'Working it out' };
+const ACTIVITY = { verify: 'Checking the result', browse: 'Opening it up', ask: 'Getting your call', think: 'Thinking it through', read: 'Reading a file', run: 'Running a command', search: 'Searching the web', create: 'Creating a file', edit: 'Editing a file', integration: 'Using an integration', change: 'Making changes', present: 'Sharing a file', note: 'Working it out' };
 function chainActivity(steps) {
   if (!steps || !steps.length) return 'Working';
   const last = [...steps].reverse().find(s => s.kind !== 'note') || steps[steps.length - 1];
@@ -2607,6 +2639,9 @@ function chainRowsHTML(steps) {
       `<div class="chain-term"><div class="chain-term-head">${icon('code')}<span>Used bash</span></div><pre class="chain-cmd"><span class="chain-prompt">$</span>${esc(s.request)}</pre>${s.response ? `<pre class="chain-out">${esc(s.response)}</pre>` : '<pre class="chain-out chain-none">No output.</pre>'}</div>`);
     if (s.kind === 'search') return row(i, `Searched <span class="chain-chip">${esc(s.query)}</span>`,
       `<p class="chain-note">${esc(s.detail || `Looked up “${s.query}”.`)}</p>`);
+    if (s.kind === 'verify') return row(i, 'Checked the result', `<p class="chain-note">${esc(s.detail || s.text || 'Re-read it against the brief.')}</p>`);
+    if (s.kind === 'browse') return row(i, `Opened <span class="chain-chip">${esc(s.query)}</span>`, `<p class="chain-note">${esc(s.detail || 'Looked closer at the page.')}</p>`);
+    if (s.kind === 'ask') return row(i, 'Asked you', `<p class="chain-note">${esc(s.detail || s.text || 'Needed one thing only you could decide.')}</p>`);
     if (s.kind === 'integration') {
       const nm = tidyName(s.name) || 'an app';
       return row(i, `Used <b class="chain-int">${esc(nm)}</b> integration`, `<p class="chain-note">${esc(nm)} was connected for this turn.</p>`);
@@ -2684,8 +2719,9 @@ function pendingCardHTML(lang, code) {
       <span class="art-write" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
 }
 
-function renderSegment(text, m) {
+function renderSegment(text, m, live) {
   const arts = (m && m.arts) || [];
+  let fenceNo = 0;
   const re = /`{3,}([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:`{3,}|$)/g;
   let out = '', last = 0, mm, hit = false;
   while ((mm = re.exec(text))) {
@@ -2701,8 +2737,13 @@ function renderSegment(text, m) {
     if (code.length < ART_MIN) continue;
     hit = true;
     if (mm.index > last) out += renderMarkdown(text.slice(last, mm.index));
-    const i = arts.findIndex(a => a.code === code);
-    out += i >= 0 ? artCardHTML(arts[i], i, m.id, true) : pendingCardHTML(lang, code);
+    // a file is presented when the reply ends: the card appears with the finished answer
+    let i = arts.findIndex(a => String(a.code || '').trim() === code);
+    if (i < 0 && arts[fenceNo] && String(arts[fenceNo].code || '').trim() === code) i = fenceNo;
+    if (i < 0 && !live) i = arts[fenceNo] ? fenceNo : -1;
+    fenceNo++;
+    if (live) { last = mm.index + mm[0].length; continue; }
+    out += i >= 0 ? artCardHTML(arts[i], i, m.id, true) : '';
     last = mm.index + mm[0].length;
   }
   if (!hit) return renderMarkdown(text);
@@ -2716,7 +2757,7 @@ function bodyHTML(text, m, live) {
     const top = (m.chain && m.chain.length)
       ? `<div class="chain${m.chainOpen && m.chainOpen[0] ? ' open' : ''}" data-ci="0">${chainHTML(m.chain, !!(m.chainOpen && m.chainOpen[0]))}</div>`
       : '';
-    return top + renderSegment(segs.map(x => x.text || '').join(''), m);
+    return top + renderSegment(segs.map(x => x.text || '').join(''), m, live);
   }
   let chainNo = -1;
   const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
@@ -2726,7 +2767,7 @@ function bodyHTML(text, m, live) {
     if (s.type === 'text') {
       // nothing after the chain until its rows have landed
       if (live && segIdx > lastChainIdx && rowBudget(parseChainSteps(segs[lastChainIdx].block)) < parseChainSteps(segs[lastChainIdx].block).length) return '';
-      return renderSegment(s.text, m);
+      return renderSegment(s.text, m, live);
     }
     chainNo++;
     const idx = chainNo;
@@ -3182,7 +3223,8 @@ function updateHeader() {
   name = name.replace(/^[^:]+: /, '');
   updateAccount(name);
   const btn = $('#modelBtn');
-  btn.innerHTML = `<span>${esc(name)}</span>${icon('chevron')}`;
+  const effort = EFFORTS.find(e => e[0] === (state.settings.effort || 'medium'))?.[1] || 'Medium';
+  btn.innerHTML = `<span>${esc(name)}</span><i class="effort-tag">${effort}</i>${icon('chevron')}`;
   btn.title = `Model: ${name} (${provider === 'free' ? 'free' : PROVIDERS[provider].name})`;
   $('#hint').textContent = 'Oracle can make mistakes. Check important info.';
 }
@@ -3211,10 +3253,9 @@ function closeModelMenu() {
 function toggleModelMenu() {
   const menu = $('#modelMenu');
   if (!menu.hidden) return closeModelMenu();
-  menu.innerHTML = `<label class="search">${icon('search')}<input type="search" placeholder="Search models" aria-label="Search models"></label>
-    <div class="menu-styles"><span>Answer style</span>${Object.entries(PERSONAS).map(([k, p]) => `<button class="chip${state.settings.persona === k ? ' active' : ''}" data-action="persona" data-persona="${k}">${p.name}</button>`).join('')}</div>
-    <div class="menu-list"></div>
-    <div class="menu-foot"><button class="menu-item" data-action="settings">${icon('settings')}<div class="info"><b>Providers & API keys</b></div></button></div>`;
+  state.menuLevel = 'models';
+  menu.innerHTML = `<div class="menu-list"></div>
+    <div class="menu-note">Every Oracle model runs on keyless free endpoints. If one is busy, another answers for it.</div>`;
   menu.hidden = false;
   $('#modelBtn').setAttribute('aria-expanded', 'true');
   fillModelMenu('');
@@ -3222,8 +3263,6 @@ function toggleModelMenu() {
   $$('.menu-list > *', menu).forEach((el, i) => el.style.setProperty('--i', Math.min(i, 14)));
   menu.classList.add('opening');
   setTimeout(() => menu.classList.remove('opening'), 800);
-  $('input', menu).addEventListener('input', e => fillModelMenu(e.target.value));
-  if (!isMobile()) $('input', menu).focus();
 }
 
 /* Opens the menu below the button, or above it when the message box is at the bottom. */
@@ -3239,22 +3278,29 @@ function placeMenu() {
   menu.style.maxHeight = `${Math.min(500, down ? below : above)}px`;
 }
 
-function fillModelMenu(query) {
-  const q = query.trim().toLowerCase();
-  const { provider, models, keys } = state.settings;
-  const match = s => !q || s.toLowerCase().includes(q);
-  const row = (p, model, name, sub = '', vision = false) => {
-    const active = p === provider && models[p] === model;
-    return `<button class="menu-item${active ? ' active' : ''}" data-action="pick-model" data-provider="${p}" data-model="${esc(model)}"><div class="info"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${vision ? '<span class="badge">images</span>' : ''}${active ? icon('check') : ''}</button>`;
+function fillModelMenu() {
+  const { provider, models } = state.settings;
+  const list = $('.menu-list', $('#modelMenu'));
+  if (!list) return;
+  const current = provider === 'free' ? (models.free || FABLE_DEFAULT) : models[provider];
+  const row = (model, name, sub) => {
+    const active = provider === 'free' && current === model;
+    return `<button class="menu-item${active ? ' active' : ''}" data-action="pick-model" data-provider="free" data-model="${esc(model)}"><div class="info"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${active ? icon('check') : ''}</button>`;
   };
-  const section = (label, rows) => rows.length ? `<div class="menu-label">${label}</div>${rows.join('')}` : '';
-  // two names, nothing else — the fallback models stay hidden behind them
-  let html = section('Oracle models', Object.entries(FABLE).filter(([, f]) => match(f.name)).map(([k, f]) => row('free', k, f.name, f.sub)));
-  if (provider !== 'free') {
-    const cfg = PROVIDERS[provider];
-    html += section(`${cfg.name} (your key)`, [row(provider, models[provider], models[provider], 'Answering with your own key')]);
+  const effort = state.settings.effort || 'medium';
+  const effortName = EFFORTS.find(e => e[0] === effort)?.[1] || 'Medium';
+
+  if (state.menuLevel === 'effort') {
+    list.innerHTML = `<button class="menu-item menu-back" data-action="menu-level" data-level="models">${icon('chevron')}<div class="info"><b>Effort</b></div></button>
+      <div class="menu-note tight">Higher effort means more thorough responses, but takes longer.</div>
+      ${EFFORTS.map(([k, name, hint]) => `<button class="menu-item${effort === k ? ' active' : ''}" data-action="pick-effort" data-effort="${k}"><div class="info"><b>${name}</b><small>${hint}</small></div>${effort === k ? icon('check') : ''}</button>`).join('')}`;
+    return;
   }
-  $('.menu-list', $('#modelMenu')).innerHTML = html || '<div class="empty-list">No models found.</div>';
+
+  list.innerHTML = `<div class="menu-label">Oracle models</div>`
+    + Object.entries(FABLE).map(([k, f]) => row(k, f.name, f.sub)).join('')
+    + `<div class="menu-sep"></div>
+       <button class="menu-item" data-action="menu-level" data-level="effort"><div class="info"><b>Effort</b></div><span class="menu-val">${effortName}${icon('chevron')}</span></button>`;
 }
 
 async function loadFreeModels() {
@@ -3348,8 +3394,7 @@ const SET_TABS = [
   ['notifications', 'Notifications', 'bell'],
   ['privacy', 'Privacy', 'shield'],
   ['wellbeing', 'Wellbeing', 'heart'],
-  ['plugins', 'Plugins', 'plug'],
-  ['models', 'Models & keys', 'settings'],
+  ['models', 'Models', 'settings'],
 ];
 
 const setRow = (k, sub, ctl) => `<div class="set-row"><div class="k">${k}${sub ? `<small>${sub}</small>` : ''}</div><div>${ctl}</div></div>`;
@@ -3406,24 +3451,20 @@ function renderSettings() {
     wellbeing: `<h3>Wellbeing</h3>
       ${setRow('Oracle is not a professional', 'For medical, legal or financial decisions, talk to a qualified person.', '')}
       ${setRow('Take breaks', 'Long sessions are fine — you can always start a fresh chat.', `<button class="btn" data-action="new-chat">Start a fresh chat</button>`)}`,
-    plugins: `<h3>Plugins</h3>
-      ${setRow('Connected plugins', 'Oracle ships with no plugins. Models, keys and the chain are set up under Models & keys.', '<span class="set-pill">None</span>')}
-      ${setRow('Add your own key', 'Gemini, Groq, OpenRouter, OpenAI or a local Ollama server.', `<button class="btn" data-action="set-tab" data-tab="models">Open</button>`)}`,
-    models: `<h3>Models &amp; keys</h3>
+    models: `<h3>Models</h3>
       <div class="set-row" style="display:block">
-        <div class="k" style="margin-bottom:10px">Oracle models<small>Both are free and need no key. The picker shows only these two; the smaller free models behind them are used automatically when one is busy.</small></div>
-        <div class="segmented">${Object.entries(FABLE).map(([k, f]) => `<button class="${s.provider === 'free' && (s.models.free || FABLE_DEFAULT) === k ? 'active' : ''}" data-action="pick-model" data-provider="free" data-model="${k}">${f.name}</button>`).join('')}</div>
+        <div class="k" style="margin-bottom:10px">Oracle models<small>All free, all keyless. Each name hides a chain of free models that answer for it when one is busy.</small></div>
+        <div class="providers">${Object.entries(FABLE).map(([k, f]) => `<button class="provider${s.provider === 'free' && (s.models.free || FABLE_DEFAULT) === k ? ' active' : ''}" data-action="pick-model" data-provider="free" data-model="${k}"><b>${f.name}</b><small>${f.sub}</small></button>`).join('')}</div>
       </div>
       <div class="set-row" style="display:block">
-        <div class="k" style="margin-bottom:10px">Bring your own provider<small>Optional. A key stays in this browser and is sent only to that provider.</small></div>
-        <div class="providers">${Object.entries(PROVIDERS).map(([k, pr]) => `<button class="provider${s.provider === k ? ' active' : ''}" data-action="choose-provider" data-provider="${k}"><b>${pr.name}</b><small>${pr.tag}</small></button>`).join('')}</div>
-        ${providerConfigHTML(s.provider)}
+        <div class="k" style="margin-bottom:10px">Effort<small>How hard the models are pushed before they answer.</small></div>
+        <div class="segmented">${EFFORTS.map(([k, name]) => `<button class="${(s.effort || 'medium') === k ? 'active' : ''}" data-action="pick-effort" data-effort="${k}">${name}</button>`).join('')}</div>
       </div>`,
   };
 
   body.innerHTML = `<div class="set-wrap">
     <nav class="set-nav" aria-label="Settings sections">
-      ${SET_TABS.map((t, i) => `${i === 1 || i === 7 ? '<div class="gap"></div>' : ''}<button class="${tab === t[0] ? 'active' : ''}" data-action="set-tab" data-tab="${t[0]}">${icon(t[2])}${t[1]}</button>`).join('')}
+      ${SET_TABS.map((t, i) => `${i === 1 || i === 6 ? '<div class="gap"></div>' : ''}<button class="${tab === t[0] ? 'active' : ''}" data-action="set-tab" data-tab="${t[0]}">${icon(t[2])}${t[1]}</button>`).join('')}
     </nav>
     <div class="set-pane">${panes[tab]}</div>
   </div>`;
@@ -3444,9 +3485,7 @@ function renderSettings() {
   on('memory', 'change', t => { s.memory = t.checked; });
   on('smartChain', 'change', t => { s.smartChain = t.checked; });
   on('toasts', 'change', t => { s.toasts = t.checked; });
-  on('apiKey', 'input', t => { s.keys[s.provider] = t.value; });
-  on('modelInput', 'input', t => { s.models[s.provider] = t.value.trim(); updateHeader(); });
-  on('customBase', 'input', t => { s.customBase = t.value; });
+  // no key fields any more: every model is keyless
 }
 
 async function testProvider() {
@@ -4238,6 +4277,14 @@ const ACTIONS = {
   'set-tab': el => { state.setTab = el.dataset.tab; renderSettings(); },
   'open-upgrade': () => { closeModal(); openPage('plans'); },
   'copy-org': () => copyText(state.settings.orgId || ''),
+  'menu-level': el => { state.menuLevel = el.dataset.level; fillModelMenu(); },
+  'pick-effort': el => {
+    state.settings.effort = el.dataset.effort;
+    saveSettings(); state.menuLevel = 'models'; fillModelMenu();
+    updateHeader();
+    if ($('#settingsDialog')) renderSettings();
+    toast(`Effort: ${EFFORTS.find(e => e[0] === el.dataset.effort)?.[1]}`);
+  },
   'logout-all': () => { signOut(); },
   'new-chat': () => { closeModal(); newChat(); },
   'auth-switch': () => { store.set('oracle.account', null); store.set('oracle.signedOut', false); authProfile = null; renderAuth('signin'); },
@@ -5062,6 +5109,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a715ed7079b1b92e',t:'MTc5ODUxNzEzNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a715ed7079b1b92e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a716054cbcd5bdab',t:'MTc5ODUxODExNQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a716054cbcd5bdab',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
