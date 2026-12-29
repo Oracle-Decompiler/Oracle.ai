@@ -1907,7 +1907,7 @@ function systemPrompt() {
       high: 'Think harder: outline first, then build, check your work, then answer.',
       extra: 'Work thoroughly: plan, build, check the result, then present the file. Long builds are welcome.',
       max: 'You are the strongest model available for this task. Slow down, reason the whole problem through, then build a complete, production-quality result — multiple files if it helps, checked for errors before you present it. Take as many steps as the work needs.' })[effortKey()]}`,
-    state.settings.smartChain !== false && 'Show your work as you go, with one or more fenced chain blocks (use a new block each time the work changes stage, then keep writing):\n```chain\nread | SKILL.md | Read the design guidance\nintegration | Claude Docs\nthink | Settled the layout | Two cards, one side panel.\nnote | Picking the spacing | Tight, Claude-like gaps.\nrun | python3 -c "print(39*34)" | 1326\nsearch | react 19 use hook | Found the docs page.\ncreate | App.jsx | the React component\nedit | styles.css | tightened the spacing\nchange | Name | Chain Style Design\nchange | Markdown | # Chain Style Design\npresent | App.jsx\n```\nLine types: think, read, create, edit, present, run, search, integration, change, note. Open with a think line whenever you reasoned something out, so the chain starts with Thought for Ns and is not only file steps. 2 to 5 lines per block, only steps that mattered. For anything longer than one step, use SEVERAL blocks, one per stage of the work: plan, then build, then check, then present. More verbs: verify | the page renders correctly | No console errors, browse | the docs page | Found the API shape, fix | app.js | Fixed the listener, ask | Do you want dark mode too. The app draws each block as its own chain and hides the block.',
+    state.settings.smartChain !== false && 'Show your work as you go, with one or more fenced chain blocks (use a new block each time the work changes stage, then keep writing):\n```chain\nread | SKILL.md | Read the design guidance\nintegration | Claude Docs\nthink | Settled the layout | Two cards, one side panel.\nnote | Picking the spacing | Tight, Claude-like gaps.\nrun | python3 -c "print(39*34)" | 1326\nsearch | react 19 use hook | Found the docs page.\ncreate | App.jsx | the React component\nedit | styles.css | tightened the spacing\nchange | Name | Chain Style Design\nchange | Markdown | # Chain Style Design\npresent | App.jsx\n```\nLine types: think, read, create, edit, present, run, search, integration, change, note. Open with a think line whenever you reasoned something out, so the chain starts with Thought for Ns and is not only file steps. 2 to 5 lines per block, only steps that mattered. For a long answer, write a SHORT chain block, then a paragraph of text, then another chain block, then more text — text, chain, text, chain, all the way down the reply, so each stretch of writing is followed by the steps that go with it. Three to six blocks in a long answer, one or two lines each. More verbs: verify | the page renders correctly | No console errors, browse | the docs page | Found the API shape, fix | app.js | Fixed the listener, ask | Do you want dark mode too. The app draws each block as its own chain and hides the block.',
     state.settings.memory !== false && (() => {
       const past = state.chats.filter(c => c.messages.length).slice(0, 3).map(c => c.title);
       return past.length ? `Memory is on. Recent chats on this device: ${past.join('; ')}.` : 'Memory is on.';
@@ -2797,39 +2797,57 @@ function paragraphs(str) {
   return parts;
 }
 
-/* A long reply is one chain in the model's own writing, but the work happens in stages.
-   Like Claude, the chain is broken up and followed by another one after each stretch
-   of text: text → chain → text → chain … */
+/* Claude paces a long answer: text, chain, text, chain…  A reply that was written with
+   one chain is re-cut here so each stretch of text is followed by the work that went
+   with it — the thinking under the first paragraph, the rest spread down the answer. */
 const W_ANALYSIS = /^(think|note|plan|search|web|browse|open|read|ask|question)$/;
-function weaveChains(raw) {
+const W_LIST = /^\s*([-*+>|#]|\d+[.)])\s*/;
+function weaveChains(raw, synth) {
   const segs = splitBody(raw || '');
-  const chainSegs = segs.filter(s => s.type === 'chain');
-  if (chainSegs.length !== 1) return raw;
-  const lines = chainSegs[0].block.split('\n').map(l => l.trim()).filter(l => l && l.includes('|') && !l.startsWith('#'));
-  if (lines.length < 5) return raw;
+  const blocks = segs.filter(s => s.type === 'chain');
+  if (blocks.length > 1) return raw;                       // the model already paced it
+  const hit = new RegExp(CHAIN_RE.source).exec(raw || '');
+  const lines = blocks.length
+    ? blocks[0].block.split('\n').map(l => l.trim()).filter(l => l && l.includes('|') && !l.startsWith('#'))
+    : (synth || []);
+  if (lines.length < 2) return raw;                        // too little to spread out
+  const textOnly = hit ? (raw.slice(0, hit.index) + '\n\n' + raw.slice(hit.index + hit[0].length)) : raw;
+  // paragraphs, with lists and tables kept whole
+  const paras = [];
+  for (const para of paragraphs(textOnly)) {
+    if (paras.length && (W_LIST.test(para) || W_LIST.test(paras[paras.length - 1]))) paras[paras.length - 1] += '\n\n' + para;
+    else paras.push(para);
+  }
+  if (paras.length < 2) return raw;
   const verb = l => l.split('|')[0].trim().toLowerCase();
   let head = 0;
   while (head < lines.length && W_ANALYSIS.test(verb(lines[head]))) head++;
-  if (!head) head = 1;
-  const first = lines.slice(0, head);
-  const rest = lines.slice(head);
-  const hit = new RegExp(CHAIN_RE.source).exec(raw);
-  if (!hit || rest.length < 2) return raw;
-  const post = raw.slice(hit.index + hit[0].length);
-  const paras = paragraphs(post);
-  if (paras.length < 2) return raw;
-  const n = Math.min(paras.length, Math.max(2, Math.min(4, Math.ceil(rest.length / 2))));
-  const per = Math.ceil(rest.length / n);
-  const groups = [];
-  for (let i = 0; i < rest.length; i += per) groups.push(rest.slice(i, i + per));
+  const first = head ? lines.slice(0, head) : [lines[0]];
+  const rest = head ? lines.slice(head) : lines.slice(1);
+  const want = Math.min(paras.length, Math.min(5, Math.max(2, Math.ceil(lines.length / 2))));
+  const groups = [first];
+  const more = Math.max(1, want - 1);
+  const per = Math.max(1, Math.ceil(rest.length / more));
+  for (let i = 0; i < rest.length && groups.length < want; i += per) groups.push(rest.slice(i, i + per));
   const fence = ls => '```chain\n' + ls.join('\n') + '\n```';
-  const body = paras.map((para, i) => (i < groups.length ? `${para}\n\n${fence(groups[i])}` : para)).join('\n\n');
-  return raw.slice(0, hit.index) + fence(first) + '\n\n' + body;
+  return paras.map((para, i) => (i < groups.length ? `${para}\n\n${fence(groups[i])}` : para)).join('\n\n').trim() + '\n';
+}
+
+/* No chain block at all, but files were made? The work still gets a chain, built from
+   the files themselves, so a quiet model never leaves the reply without one. */
+function synthChain(m) {
+  const arts = (m && m.arts) || [];
+  if (!arts.length) return null;
+  const name = a => a.name || guessArtName?.(a) || 'file';
+  const out = arts.slice(0, 4).map(a => `create | ${name(a)} | Wrote ${name(a)}`);
+  if (out.length > 1) out.push(`edit | ${name(arts[0])} | tidied the result`);
+  out.push(`present | ${name(arts[0])}`);
+  return out;
 }
 
 function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
-  const woven = live ? text : weaveChains(text);
+  const woven = live ? text : weaveChains(text, synthChain(m));
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
@@ -5258,6 +5276,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a716240c986da0f7',t:'MTc5ODUxOTM3NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a716240c986da0f7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7162fadff457de5',t:'MTc5ODUxOTg1MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7162fadff457de5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
