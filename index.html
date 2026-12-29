@@ -2292,7 +2292,8 @@ function send(textOverride) {
 }
 
 function reply(chat) {
-  const bot = { id: uid(), role: 'assistant', content: '', reasoning: '', created: Date.now() };
+  const bot = { id: uid(), role: 'assistant', content: '', reasoning: '', created: Date.now(),
+    verb: LIVE_WORDS[Math.floor(Math.random() * LIVE_WORDS.length)] };
   chat.messages.push(bot);
   chat.updated = Date.now();
   saveChats();
@@ -2778,8 +2779,8 @@ const openRow = (inner, detail) => `<div class="chain-row"><button class="chain-
 const LIVE_WORDS = ['Thinking', 'Contemplating', 'Figuring', 'Crystallizing', 'Triangulating', 'Weighting', 'Honing', 'Mulling',
   'Pondering', 'Cogitating', 'Musing', 'Sleuthing', 'Picturing', 'Sifting', 'Reckoning', 'Fathoming'];
 function liveWord(m) {
-  const seed = [...String((m && m.id) || 'oracle')].reduce((a, c) => a + c.charCodeAt(0), 0);
-  return LIVE_WORDS[seed % LIVE_WORDS.length];
+  if (m && m.verb) return m.verb;
+  return LIVE_WORDS[Math.floor(Math.random() * LIVE_WORDS.length)];
 }
 /* The header is a gerund phrase like Claude's: "Weighing what the person means by …". */
 const cleanThought = t => String(t || '').replace(/\s+/g, ' ').replace(/^[-*\s]+/, '').trim();
@@ -2829,7 +2830,7 @@ function chainHTML(steps, open, live = '', thoughts, ctx) {
     const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
     const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
     const title = thoughtHead(steps, ctx) || liveWord(ctx && ctx.m);
-    return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${esc(title)}${live !== '' ? liveTag : dur}<i class="chev">${icon('chevron')}</i></button>
+    return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${esc(title)}${live !== '' ? liveTag : ' ' + dur}<i class="chev">${icon('chevron')}</i></button>
       <div class="chain-body"><div class="chain-inner">${thoughtRowsHTML(steps, ctx)}</div></div>`;
   }
   const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms ? ctx.m.meta.ms : 0;
@@ -3077,8 +3078,12 @@ function chainCtx(m) {
 function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
   const artName0 = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
-  // the same single chain while it streams as when it lands — it only grows
-  const woven = weaveChains(text, synthChain(m), artName0, (m && m.reasoning) || '');
+  // the same chain while it streams as when it lands — but never re-parse a fence
+  // that is still being written, and never re-weave a very long reply on every chunk
+  const fences = ((text || '').match(/```/g) || []).length;
+  const midFence = fences % 2 === 1;
+  const skipWeave = live && (midFence || (text || '').length > 6000);
+  const woven = skipWeave ? text : weaveChains(text, synthChain(m), artName0, (m && m.reasoning) || '');
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
@@ -3091,6 +3096,9 @@ function bodyHTML(text, m, live) {
     return top + renderSegment(segs.map(x => x.text || '').join(''), m, live);
   }
   let chainNo = -1;
+  // one row lands every beat, across the whole reply: chain after chain
+  let budget = live ? Math.max(1, m.rowTick || 1) : Infinity;
+  const totalRows = () => segs.filter(x => x.type === 'chain').reduce((n, x) => n + parseChainSteps(x.block).length, 0);
   const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
   const chainIdxs = segs.map((s, i) => (s.type === 'chain' ? i : -1)).filter(i => i >= 0);
   // One chain, one place: everything the model thought and everything it did lives in
@@ -3101,8 +3109,8 @@ function bodyHTML(text, m, live) {
   const rowBudget = (steps) => (live ? Math.max(1, Math.min(steps.length, m.rowsShown || 1)) : steps.length);
   const html = segs.map((s, segIdx) => {
     if (s.type === 'text') {
-      // nothing after the chain until its rows have landed
-      if (live && segIdx > lastChainIdx && rowBudget(parseChainSteps(segs[lastChainIdx].block)) < parseChainSteps(segs[lastChainIdx].block).length) return '';
+      // nothing after the chain until every row of it has landed
+      if (live && segIdx > lastChainIdx && (m.rowTick || 1) < totalRows()) return '';
       return renderSegment(s.text, m, live);
     }
     chainNo++;
@@ -3113,8 +3121,13 @@ function bodyHTML(text, m, live) {
     // the model's reasoning joins the chain's own Thought row
     // reasoning never invents rows here: if it belonged in the chain, the weave put it there
     if (!steps.length) return '';
-    if (segIdx === lastChainIdx) steps = steps.slice(0, rowBudget(steps));
-    if (tail && segIdx === onlyChain) steps = steps.slice(0, tail.at);
+    const rowsTotal = steps.length;
+    if (live) {
+      const show = Math.max(0, Math.min(rowsTotal, budget));
+      budget -= rowsTotal;
+      if (!show) return '';
+      steps = steps.slice(0, show);
+    }
     const lifted = liftCode(steps);
     const open = m.chainOpen && m.chainOpen[idx] !== undefined ? !!m.chainOpen[idx] : live;
     const isLast = segs[segs.length - 1] === s;
@@ -3254,26 +3267,28 @@ function paintBot(el, chat, m) {
   if (m.content && tail && m.content.length > tail) {
     const chainSegs = splitBody(m.content).filter(x => x.type === 'chain');
     const rows = chainSegs.length ? parseChainSteps(chainSegs[chainSegs.length - 1].block).length : 0;
-    const STEP = 400, BEAT = 600;
+    // one row every 400ms, and the prose waits until the last row has landed
+    const STEP = 400;
     if (rows) {
-      if (!m.rowsShown) m.rowsShown = 1;
-      // the whole chain gets its moment before the prose starts
-      // only a live reply waits; an old chat opens complete
-      if (!m.gateUntil && !m.gateDone && live) {
-        const wait = Math.min(2400, rows * STEP + BEAT);
-        m.gateUntil = Date.now() + wait;
-        setTimeout(() => { m.gateUntil = 0; m.gateDone = 1; m.rowsShown = rows; refreshBot(chat, m); }, wait + 40);
-      }
-      if (live && m.rowsShown < rows && !m.rowTimer) {
+      if (!m.rowTick) m.rowTick = 1;
+      if (live && m.rowTick < 40 && !m.rowTimer) {
         m.rowTimer = setTimeout(() => {
           m.rowTimer = 0;
-          m.rowsShown = Math.min(rows, (m.rowsShown || 1) + 1);
+          m.rowTick = (m.rowTick || 1) + 1;
           refreshBot(chat, m);
         }, STEP);
       }
-      if (!m.gateDone && Date.now() < (m.gateUntil || 0)) shownText = m.content.slice(0, tail);
     }
+    if (shownText === text && rows && live && (m.rowTick || 1) <= rows) shownText = m.content.slice(0, tail);
   }
+  // the clock keeps moving even while the model is silent: nothing looks frozen
+  if (live && !m.heartbeat) {
+    m.heartbeat = setInterval(() => {
+      if (running.get(chat.id)?.msgId === m.id) refreshBot(chat, m);
+      else { clearInterval(m.heartbeat); m.heartbeat = 0; }
+    }, 700);
+  }
+  if (!live && m.heartbeat) { clearInterval(m.heartbeat); m.heartbeat = 0; }
   const artsEl = $('.arts', el);
   if (artsEl) {
     // a file the reply named ("README") names its card, even if the fence had no name
@@ -5542,6 +5557,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717da5a6f347a6c',t:'MTc5ODUzNzMyNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717da5a6f347a6c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717ef4f5e892c57',t:'MTc5ODUzODE4Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717ef4f5e892c57',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
