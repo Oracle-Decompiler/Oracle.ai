@@ -938,16 +938,16 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 
 /* ═════════ Work chain (what it did before answering) ═════════ */
 .chain{margin:2px 0 12px;max-width:660px}
-.chain-head{display:flex;align-items:center;gap:7px;width:auto;padding:6px 2px;font-size:13.5px;color:var(--muted);text-align:left;border-radius:7px;line-height:1.45}
+.chain-head{display:flex;align-items:center;gap:7px;width:auto;padding:4px 2px;font-size:13.5px;color:var(--muted);text-align:left;border-radius:7px;line-height:1.45}
 .chain-head:hover{background:var(--hover);color:var(--strong)}
 .chain-head .chev{display:flex;transition:transform .2s}
 .chain-head .chev svg{width:15px;height:15px;transform:rotate(-90deg)}
 .chain.open .chain-head .chev svg{transform:none}
-.chain-body{display:none;border:1px solid var(--line-2);border-radius:10px;overflow:hidden;margin-top:6px;background:transparent}
+.chain-body{display:none;border:1px solid var(--line-2);border-radius:12px;overflow:hidden;margin-top:6px;background:var(--panel)}
 .chain.open .chain-body{display:block}
 .chain-row{border-top:1px solid var(--line)}
 .chain-row:first-child{border-top:0}
-.chain-line{display:flex;align-items:center;gap:8px;width:100%;padding:12px 14px;font-size:13.5px;line-height:1.45;color:var(--text);text-align:left}
+.chain-line{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;font-size:13.5px;line-height:1.45;color:var(--text);text-align:left}
 .chain-line:hover{background:var(--hover)}
 .chain-line .chev{display:flex;color:var(--faint);margin-left:auto}
 .chain-line .chev svg{width:14px;height:14px;transform:rotate(-90deg);transition:transform .2s}
@@ -968,8 +968,8 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 
 /* ═════════ Chain: file chips, live title, artifact card ═════════ */
 .chain-head .dur{color:var(--faint);font-size:12.5px;margin-left:2px}
-.chain-chip{color:var(--link);text-decoration:none;font-size:13.5px;padding:1px 2px;border-radius:4px;transition:background .16s,text-decoration-color .16s}
-.chain-chip:hover{text-decoration:underline;text-underline-offset:2px}
+.chain-chip{color:var(--link);text-decoration:underline;text-underline-offset:2px;font-size:13.5px;padding:1px 2px;border-radius:4px}
+.chain-chip:hover{background:var(--hover-2)}
 .chain-line .lead{color:var(--text)}
 .chain-line.is-link:hover .chain-chip{background:var(--hover-2)}
 .chain-live{animation:chainPulse 2.2s ease-in-out infinite}
@@ -1020,17 +1020,37 @@ html[data-motion="off"] .art-card:hover::after{animation:none;opacity:0}
 
 /* Left sidebar icons open on hover and spring back to the plain icon when the mouse leaves */
 .sb-item span[data-icon],.sb-new span[data-icon]{position:relative;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;transform-origin:50% 50%;transition:transform .42s cubic-bezier(.34,1.56,.64,1),color .22s ease,background .22s ease;z-index:1}
-.sb-item span[data-icon]::after,.sb-new span[data-icon]::after{content:'';position:absolute;inset:-5px;border-radius:9px;background:radial-gradient(circle at 50% 50%,rgb(217 119 87 / .26),transparent 72%);opacity:0;transform:scale(.35);transition:opacity .28s ease,transform .46s cubic-bezier(.34,1.56,.64,1);z-index:-1;pointer-events:none}
-@keyframes sbGlyph{0%{transform:scale(1) rotate(0)}38%{transform:scale(1.3) rotate(-9deg)}68%{transform:scale(.96) rotate(4deg)}100%{transform:scale(1) rotate(0)}}
-.sb-item:hover span[data-icon] svg,.sb-new:hover span[data-icon] svg{animation:sbGlyph .52s cubic-bezier(.34,1.56,.64,1)}
-.sb-item:active span[data-icon] svg,.sb-new:active span[data-icon] svg{animation:sbGlyph .34s cubic-bezier(.34,1.56,.64,1)}
-.sb-item:hover span[data-icon],.sb-new:hover span[data-icon]{transform:translateY(-1px) scale(1.18);color:var(--accent)}
-.sb-item:hover span[data-icon]::after,.sb-new:hover span[data-icon]::after{opacity:1;transform:scale(1)}
+/* The supplied icon animations: each glyph moves its own parts, nothing else. */
+[data-icon="search"],[data-icon="newtask"],[data-icon="library"],[data-icon="projects"],[data-icon="code"],[data-icon="compass"]{display:inline-flex}
+[data-icon] svg{overflow:visible}
+[data-icon="library"] .book,[data-icon="projects"] .middle,[data-icon="projects"] .top,
+[data-icon="code"] .left,[data-icon="code"] .right,[data-icon="code"] .slash,
+[data-icon="compass"] .diamond,[data-icon="compass"] .dot,[data-icon="compass"] .star,
+[data-icon="search"] .lens,[data-icon="newtask"] .pencil{
+  transform-box:fill-box;transform-origin:center;transition:transform .6s cubic-bezier(.45,0,.2,1)}
+/* library: the book tips */
+.sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:translateY(-1px) rotate(8deg)}
+/* projects: the plates lift away, one after the other */
+.sb-item:hover [data-icon="projects"] .middle,.sb-new:hover [data-icon="projects"] .middle{transform:translateY(-32px)}
+.sb-item:hover [data-icon="projects"] .top,.sb-new:hover [data-icon="projects"] .top{transform:translateY(-64px);transition-delay:.08s}
+/* code: the brackets open and the slash swings */
+.sb-item:hover [data-icon="code"] .left,.sb-new:hover [data-icon="code"] .left{transform:translateX(-1.5px)}
+.sb-item:hover [data-icon="code"] .right,.sb-new:hover [data-icon="code"] .right{transform:translateX(1.5px)}
+.sb-item:hover [data-icon="code"] .slash,.sb-new:hover [data-icon="code"] .slash{transform:rotate(12deg)}
+/* explore: diamond turns, dot and star rise in turn */
+.sb-item:hover [data-icon="compass"] .diamond,.sb-new:hover [data-icon="compass"] .diamond{transform:translate(-1px,-1.5px) rotate(90deg)}
+.sb-item:hover [data-icon="compass"] .dot,.sb-new:hover [data-icon="compass"] .dot{transform:translateY(-2px);transition-delay:.06s}
+.sb-item:hover [data-icon="compass"] .star,.sb-new:hover [data-icon="compass"] .star{transform:translateY(-2px) rotate(72deg);transition-delay:.12s}
+/* search: the lens swings and grows */
+.sb-item:hover [data-icon="search"] .lens,.sb-new:hover [data-icon="search"] .lens{transform:rotate(-15deg) scale(1.12)}
+/* new task: the pencil lifts out of the page */
+.sb-item:hover [data-icon="newtask"] .pencil,.sb-new:hover [data-icon="newtask"] .pencil{transform:translate(1px,-1px) rotate(12deg)}
+html[data-motion="off"] [data-icon] *{transition:none!important}
 .sb-item:hover>.sb-label,.sb-new:hover>.sb-label{color:var(--strong)}
 .sb-item:hover span[data-icon] svg,.sb-new:hover span[data-icon] svg{transform:scale(1.04)}
-.sb-item svg,.sb-new svg{transition:transform .42s cubic-bezier(.34,1.56,.64,1)}
+
 .sb-item,.sb-new{transition:background .18s ease,color .18s ease,transform .42s cubic-bezier(.34,1.56,.64,1)}
-.sb-item:hover,.sb-new:hover{transform:translateX(2px) scale(1.012)}
+.sb-item:hover,.sb-new:hover{transform:none}
 .sb-item:active,.sb-new:active{transform:translateX(2px) scale(.985);transition-duration:.09s}
 /* the label slides out a hair behind the icon, as if the row opened */
 .sb-txt{transition:transform .42s cubic-bezier(.34,1.56,.64,1),color .2s ease}
@@ -1083,6 +1103,7 @@ html[data-motion="off"] .auth-body>*,html[data-motion="off"] .auth-brand,html[da
 /* Artifact panel sits as a real right column: the chat shifts over, it never covers the words */
 .main{transition:margin-left .38s cubic-bezier(.22,.9,.24,1),margin-right .34s cubic-bezier(.22,.9,.24,1)}
 .app.art-open .main{margin-right:min(46vw,640px)}
+
 @media (max-width:900px){.app.art-open .main{margin-right:0}}
 .auth-keep{margin:10px 0 0;font-size:12.5px;color:var(--muted);text-align:center}
 
@@ -1296,7 +1317,7 @@ const isMobile = () => matchMedia('(max-width: 640px), (pointer: coarse)').match
 
 const ICONS = {
   plus:'<path d="M12 5v14M5 12h14"/>',
-  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  search:'<svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="overflow:visible"><style> [data-icon="search"] .lens { transform-box: view-box; transform-origin: 11px 11px; transition: transform .6s cubic-bezier(.45,0,.2,1); } [data-icon="search"]:hover .lens, button:hover [data-icon="search"] .lens, a:hover [data-icon="search"] .lens { transform: rotate(-15deg) scale(1.12); } </style><g class="lens"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></g></svg>',
   panel:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
   settings:'<path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -1319,7 +1340,7 @@ const ICONS = {
   sparkle:'<path d="M12 2.5l2.2 7.3 7.3 2.2-7.3 2.2-2.2 7.3-2.2-7.3L2.5 12l7.3-2.2z"/>',
   brain:'<path d="M12 5a3 3 0 1 0-6 .1 4 4 0 0 0-2.5 5.8A4 4 0 0 0 4 17.5 4 4 0 1 0 12 18zM12 5a3 3 0 1 1 6 .1 4 4 0 0 1 2.5 5.8 4 4 0 0 1-.5 6.6A4 4 0 1 1 12 18z"/>',
   file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8"/>',
-  code:'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"> <path d="M7 7.5 2.5 12 7 16.5"/> <path d="M17 7.5 21.5 12 17 16.5"/> <path d="M14 5 10 19"/> </svg>',
+  code:'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"> <path class="left" d="M7 7.5 2.5 12 7 16.5"/> <path class="right" d="M17 7.5 21.5 12 17 16.5"/> <path class="slash" d="M14 5 10 19"/> </svg>',
   bulb:'<path d="M9 18h6M10 22h4M15 14c.2-1 .7-1.7 1.4-2.5A4.6 4.6 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5A4.6 4.6 0 0 1 9 14"/>',
   mail:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/>',
   calendar:'<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>',
@@ -1327,10 +1348,10 @@ const ICONS = {
   arrowRight:'<path d="M5 12h14M13 6l6 6-6 6"/>',
   arrowLeft:'<path d="M19 12H5M11 18l-6-6 6-6"/>',
   folder:'<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2c.7 0 1.3.3 1.8.9l1 1.1h7A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/>',
-  library:'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M14.4021 2.64802C15.5977 2.4372 16.7381 3.23563 16.949 4.43122L18.7312 14.5416C18.942 15.7371 18.1444 16.8774 16.949 17.0884L15.4548 17.3511C14.2594 17.5618 13.1189 16.7643 12.908 15.5689L12.0515 10.7095V15.1334C12.0513 16.3473 11.0673 17.3316 9.85327 17.3316H8.33667C7.73973 17.3315 7.19954 17.0919 6.80347 16.7056C6.40733 17.0919 5.86729 17.3316 5.27026 17.3316H3.75366C2.53973 17.3315 1.5556 16.3473 1.55542 15.1334V4.86677C1.55549 3.65276 2.53966 2.6686 3.75366 2.66853H5.27026C5.86695 2.66853 6.4074 2.90664 6.80347 3.29255C7.19948 2.90662 7.74007 2.66866 8.33667 2.66853H9.85327C10.5993 2.66853 11.2576 3.04071 11.655 3.60896C11.972 3.25511 12.4048 3.00061 12.9089 2.91169L14.4021 2.64802ZM15.6394 4.66169C15.556 4.1897 15.1056 3.87452 14.6335 3.95759L13.1394 4.22126C12.6674 4.30473 12.3521 4.75503 12.4353 5.22712L14.2185 15.3375C14.3018 15.8097 14.7521 16.1248 15.2244 16.0416L16.7175 15.7779C17.1897 15.6946 17.5047 15.2452 17.4216 14.773L15.6394 4.66169ZM3.75366 3.9986C3.2742 3.99868 2.88557 4.3873 2.8855 4.86677V15.1334C2.88568 15.6127 3.27427 16.0015 3.75366 16.0015H5.27026C5.74972 16.0015 6.13825 15.6128 6.13843 15.1334V4.86677C6.13836 4.38726 5.74979 3.9986 5.27026 3.9986H3.75366ZM8.33667 3.9986C7.85737 3.99887 7.46858 4.38743 7.46851 4.86677V15.1334C7.46869 15.6126 7.85744 16.0013 8.33667 16.0015H9.85327C10.3327 16.0015 10.7213 15.6128 10.7214 15.1334V4.86677C10.7214 4.38726 10.3328 3.9986 9.85327 3.9986H8.33667Z" fill="currentColor"></path></svg>',
-  newtask:'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M8.16675 2.50127C8.53391 2.50127 8.83161 2.7992 8.83179 3.16631C8.83179 3.53358 8.53402 3.83135 8.16675 3.83135H5.83374C4.72836 3.83135 3.83197 4.72797 3.83179 5.8333V14.1663C3.83179 15.2718 4.72825 16.1683 5.83374 16.1683H14.1667C15.2722 16.1683 16.1687 15.2718 16.1687 14.1663V11.8333C16.1689 11.4662 16.4666 11.1683 16.8337 11.1683C17.2007 11.1684 17.4986 11.4663 17.4988 11.8333V14.1663C17.4988 16.0063 16.0068 17.4983 14.1667 17.4983H5.83374C3.99371 17.4983 2.50171 16.0063 2.50171 14.1663V5.8333C2.50189 3.99343 3.99382 2.50127 5.83374 2.50127H8.16675Z"></path><path fill-rule="evenodd" clip-rule="evenodd" d="M13.4265 3.10381C14.3857 2.15908 15.9276 2.16466 16.8796 3.11651C17.8339 4.07106 17.8372 5.61827 16.8865 6.57647L11.7244 11.7786C11.3005 12.2058 10.7622 12.5027 10.1746 12.6321L7.78784 13.1565C7.20661 13.2842 6.6889 12.766 6.81714 12.1849L7.34253 9.80498C7.47294 9.21426 7.77197 8.67391 8.20288 8.24932L13.4265 3.10381ZM15.9392 4.05694C15.5038 3.62172 14.7988 3.61907 14.3601 4.05108L9.13647 9.19659C8.88861 9.44077 8.71644 9.75138 8.64136 10.0911L8.28979 11.6849L9.88843 11.3333C10.2265 11.2588 10.5362 11.0878 10.78 10.8421L15.9421 5.63897C16.3769 5.20075 16.3756 4.49352 15.9392 4.05694Z"></path></svg>',
-  projects:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M208,88H48a16,16,0,0,0-16,16v96a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V104A16,16,0,0,0,208,88Zm0,112H48V104H208v96ZM48,64a8,8,0,0,1,8-8H200a8,8,0,0,1,0,16H56A8,8,0,0,1,48,64ZM64,32a8,8,0,0,1,8-8H184a8,8,0,0,1,0,16H72A8,8,0,0,1,64,32Z"/></svg>',
-  compass:'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"> <!-- box --> <rect x="5" y="12" width="15" height="9" rx="2.5"/> <!-- diamond --> <path d="M7 3.5 9.75 6.25 7 9 4.25 6.25Z"/> <!-- dot --> <circle cx="13.5" cy="3.5" r="1" fill="currentColor" stroke="none"/> <!-- star --> <path d="M15.5 5 16.7 7.4 19.3 7.8 17.4 9.6 17.9 12 15.5 10.9 13.1 12 13.6 9.6 11.7 7.8 14.3 7.4Z"/> </svg>',
+  library:'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path class="book" fill-rule="evenodd" clip-rule="evenodd" d="M14.4021 2.64802C15.5977 2.4372 16.7381 3.23563 16.949 4.43122L18.7312 14.5416C18.942 15.7371 18.1444 16.8774 16.949 17.0884L15.4548 17.3511C14.2594 17.5618 13.1189 16.7643 12.908 15.5689L12.0515 10.7095V15.1334C12.0513 16.3473 11.0673 17.3316 9.85327 17.3316H8.33667C7.73973 17.3315 7.19954 17.0919 6.80347 16.7056C6.40733 17.0919 5.86729 17.3316 5.27026 17.3316H3.75366C2.53973 17.3315 1.5556 16.3473 1.55542 15.1334V4.86677C1.55549 3.65276 2.53966 2.6686 3.75366 2.66853H5.27026C5.86695 2.66853 6.4074 2.90664 6.80347 3.29255C7.19948 2.90662 7.74007 2.66866 8.33667 2.66853H9.85327C10.5993 2.66853 11.2576 3.04071 11.655 3.60896C11.972 3.25511 12.4048 3.00061 12.9089 2.91169L14.4021 2.64802ZM15.6394 4.66169C15.556 4.1897 15.1056 3.87452 14.6335 3.95759L13.1394 4.22126C12.6674 4.30473 12.3521 4.75503 12.4353 5.22712L14.2185 15.3375C14.3018 15.8097 14.7521 16.1248 15.2244 16.0416L16.7175 15.7779C17.1897 15.6946 17.5047 15.2452 17.4216 14.773L15.6394 4.66169ZM3.75366 3.9986C3.2742 3.99868 2.88557 4.3873 2.8855 4.86677V15.1334C2.88568 15.6127 3.27427 16.0015 3.75366 16.0015H5.27026C5.74972 16.0015 6.13825 15.6128 6.13843 15.1334V4.86677C6.13836 4.38726 5.74979 3.9986 5.27026 3.9986H3.75366ZM8.33667 3.9986C7.85737 3.99887 7.46858 4.38743 7.46851 4.86677V15.1334C7.46869 15.6126 7.85744 16.0013 8.33667 16.0015H9.85327C10.3327 16.0015 10.7213 15.6128 10.7214 15.1334V4.86677C10.7214 4.38726 10.3328 3.9986 9.85327 3.9986H8.33667Z" fill="currentColor"></path></svg>',
+  newtask:'<svg class="" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor" style="overflow:visible" xmlns="http://www.w3.org/2000/svg"><style> [data-icon="newtask"] .pencil { transform-box: view-box; transform-origin: 7px 13px; transition: transform .6s cubic-bezier(.45,0,.2,1); } [data-icon="newtask"]:hover .pencil, button:hover [data-icon="newtask"] .pencil, a:hover [data-icon="newtask"] .pencil { transform: translate(1px,-1px) rotate(12deg); } </style><path d="M8.16675 2.50127C8.53391 2.50127 8.83161 2.7992 8.83179 3.16631C8.83179 3.53358 8.53402 3.83135 8.16675 3.83135H5.83374C4.72836 3.83135 3.83197 4.72797 3.83179 5.8333V14.1663C3.83179 15.2718 4.72825 16.1683 5.83374 16.1683H14.1667C15.2722 16.1683 16.1687 15.2718 16.1687 14.1663V11.8333C16.1689 11.4662 16.4666 11.1683 16.8337 11.1683C17.2007 11.1684 17.4986 11.4663 17.4988 11.8333V14.1663C17.4988 16.0063 16.0068 17.4983 14.1667 17.4983H5.83374C3.99371 17.4983 2.50171 16.0063 2.50171 14.1663V5.8333C2.50189 3.99343 3.99382 2.50127 5.83374 2.50127H8.16675Z"></path><path class="pencil" fill-rule="evenodd" clip-rule="evenodd" d="M13.4265 3.10381C14.3857 2.15908 15.9276 2.16466 16.8796 3.11651C17.8339 4.07106 17.8372 5.61827 16.8865 6.57647L11.7244 11.7786C11.3005 12.2058 10.7622 12.5027 10.1746 12.6321L7.78784 13.1565C7.20661 13.2842 6.6889 12.766 6.81714 12.1849L7.34253 9.80498C7.47294 9.21426 7.77197 8.67391 8.20288 8.24932L13.4265 3.10381ZM15.9392 4.05694C15.5038 3.62172 14.7988 3.61907 14.3601 4.05108L9.13647 9.19659C8.88861 9.44077 8.71644 9.75138 8.64136 10.0911L8.28979 11.6849L9.88843 11.3333C10.2265 11.2588 10.5362 11.0878 10.78 10.8421L15.9421 5.63897C16.3769 5.20075 16.3756 4.49352 15.9392 4.05694Z"></path></svg>',
+  projects:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M208,88H48a16,16,0,0,0-16,16v96a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V104A16,16,0,0,0,208,88Zm0,112H48V104H208v96Z"/><path class="middle" d="M48,64a8,8,0,0,1,8-8H200a8,8,0,0,1,0,16H56A8,8,0,0,1,48,64Z"/><path class="top" d="M64,32a8,8,0,0,1,8-8H184a8,8,0,0,1,0,16H72A8,8,0,0,1,64,32Z"/></svg>',
+  compass:'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"> <!-- box --> <rect class="box" x="5" y="12" width="15" height="9" rx="2.5"/> <!-- diamond --> <path class="diamond" d="M7 3.5 9.75 6.25 7 9 4.25 6.25Z"/> <!-- dot --> <circle class="dot" cx="13.5" cy="3.5" r="1" fill="currentColor" stroke="none"/> <!-- star --> <path class="star" d="M15.5 5 16.7 7.4 19.3 7.8 17.4 9.6 17.9 12 15.5 10.9 13.1 12 13.6 9.6 11.7 7.8 14.3 7.4Z"/> </svg>',
   plug:'<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
   sliders:'<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   dots:'<svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>',
@@ -2652,6 +2673,9 @@ function openArtifact(msgId, i, preview = false) {
   const panel = $('#artPanel');
   panel.hidden = false;
   panel.classList.remove('wide');
+  // the sidebar steps aside for the panel, and comes back when the panel closes
+  const app = $('#app');
+  if (!app.classList.contains('sb-collapsed')) { app.dataset.sbWasOpen = '1'; app.classList.add('sb-collapsed'); }
   $('#app').classList.add('art-open');
   $('#app').classList.remove('art-wide');
   $('#apMenu').hidden = true;
@@ -2688,7 +2712,10 @@ function renderArtBody() {
 function closeArtifact() {
   apState = null;
   $('#artPanel').hidden = true;
-  $('#app').classList.remove('art-open');
+  const app = $('#app');
+  app.classList.remove('art-open');
+  // the sidebar returns exactly as it was
+  if (app.dataset.sbWasOpen) { app.classList.remove('sb-collapsed'); delete app.dataset.sbWasOpen; }
 }
 
 function paintBot(el, chat, m) {
@@ -4862,6 +4889,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a715bb9178f30b1c',t:'MTc5ODUxNTA5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a715bb9178f30b1c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
