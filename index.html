@@ -1029,7 +1029,7 @@ html[data-motion="off"] .art-card:hover::after{animation:none;opacity:0}
 [data-icon="search"] .lens,[data-icon="newtask"] .pencil{
   transform-box:fill-box;transform-origin:center;transition:transform .6s cubic-bezier(.45,0,.2,1)}
 /* library: the book tips */
-.sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:translateY(-1px) rotate(8deg)}
+.sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:translateY(-1.5px) rotate(-13deg)}
 /* projects: the plates lift away, one after the other */
 .sb-item:hover [data-icon="projects"] .middle,.sb-new:hover [data-icon="projects"] .middle{transform:translateY(-32px)}
 .sb-item:hover [data-icon="projects"] .top,.sb-new:hover [data-icon="projects"] .top{transform:translateY(-64px);transition-delay:.08s}
@@ -1090,6 +1090,9 @@ html[data-motion="off"] .auth-body>*,html[data-motion="off"] .auth-brand,html[da
 /* ═════════ Chat top bar ═════════ */
 .topbar-title{position:static;left:auto;top:auto;height:auto;transform:none!important}
 .tb-chat{display:flex;align-items:center;gap:2px;min-width:0;max-width:28vw;overflow:hidden;flex:0 1 auto}
+/* the pill sits dead centre, so the title stops short of it — even with the sidebar tucked away */
+.main.started .tb-chat{max-width:min(28vw,calc(50% - 172px))}
+.main.started .topbar-title{flex:0 1 auto}
 .tb-more{display:none}
 .topbar-title.on + .tb-more{display:grid}
 .topbar-title.on + .tb-more svg{width:16px;height:16px}
@@ -1226,7 +1229,6 @@ html[data-motion="off"] .auth-body>*,html[data-motion="off"] .auth-brand,html[da
       <button class="sb-item" data-action="page" data-page="library"><span data-icon="library"></span><span class="sb-txt">Your library</span></button>
       <button class="sb-item" data-action="page" data-page="code"><span data-icon="code"></span><span class="sb-txt">Code</span></button>
       <button class="sb-item" data-action="page" data-page="explore"><span data-icon="compass"></span><span class="sb-txt">Explore</span><em class="beta">Beta</em></button>
-      <button class="sb-item" data-action="page" data-page="plugins"><span data-icon="plug"></span><span class="sb-txt">Plugins</span></button>
     </nav>
     <div class="sb-chatsec">
       <button class="sb-sect" data-action="toggle-chats" aria-expanded="true"><span>Chats and tasks</span><i class="chev" data-icon="chevron"></i></button>
@@ -2634,23 +2636,20 @@ function bodyHTML(text, m, live) {
   }
   let chainNo = -1;
   const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
+  // while a reply streams, rows step in one at a time so the chain lands well before the words
+  const rowBudget = (steps) => (live ? Math.max(1, Math.min(steps.length, m.rowsShown || 1)) : steps.length);
   return segs.map((s, segIdx) => {
-    if (s.type === 'text') return renderSegment(s.text, m);
+    if (s.type === 'text') {
+      // nothing after the chain until its rows have landed
+      if (live && segIdx > lastChainIdx && rowBudget(parseChainSteps(segs[lastChainIdx].block)) < parseChainSteps(segs[lastChainIdx].block).length) return '';
+      return renderSegment(s.text, m);
+    }
     chainNo++;
     const idx = chainNo;
     let steps = parseChainSteps(s.block);
+    if (segIdx === lastChainIdx) steps = steps.slice(0, rowBudget(steps));
     const open = !!(m.chainOpen && m.chainOpen[idx]);
     const isLast = segs[segs.length - 1] === s;
-    // a file the reply actually made joins the chain, even if the model forgot to log it
-    if (segIdx === lastChainIdx && m.arts && m.arts.length) {
-      const known = new Set(steps.map(x => (x.file || '').toLowerCase()).filter(Boolean));
-      m.arts.forEach(a => {
-        const nm = (a.name || '').toLowerCase();
-        if (!nm || known.has(nm)) return;
-        known.add(nm);
-        steps.push({ kind: 'create', file: a.name, label: `Created ${ART_LABELS[a.lang] || 'the file'}` });
-      });
-    }
     const secs = live && isLast ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
     return `<div class="chain${open ? ' open' : ''}" data-ci="${idx}">${chainHTML(steps, open, secs)}</div>`;
   }).join('');
@@ -2764,15 +2763,29 @@ function paintBot(el, chat, m) {
     paintThought(body, m.reasoning, thinking);
   }
   // a short beat between the chain finishing and the words starting, like Claude
+  // The chain lands first, one row at a time; the words after it wait their turn.
   let shownText = text;
-  if (live && m.content) {
-    const mark = chainEnd(m.content);
-    if (mark && m.content.length > mark) {
-      if (!m.holdUntil) {
-        m.holdUntil = Date.now() + 850;
-        setTimeout(() => { m.holdUntil = 0; refreshBot(chat, m); }, 900);
+  const tail = m.content ? chainEnd(m.content) : 0;
+  if (m.content && tail && m.content.length > tail) {
+    const chainSegs = splitBody(m.content).filter(x => x.type === 'chain');
+    const rows = chainSegs.length ? parseChainSteps(chainSegs[chainSegs.length - 1].block).length : 0;
+    const STEP = 400, BEAT = 600;
+    if (rows) {
+      if (!m.rowsShown) m.rowsShown = 1;
+      // the whole chain gets its moment before the prose starts
+      if (!m.gateUntil && !m.gateDone) {
+        const wait = Math.min(2400, rows * STEP + BEAT);
+        m.gateUntil = Date.now() + wait;
+        setTimeout(() => { m.gateUntil = 0; m.gateDone = 1; m.rowsShown = rows; refreshBot(chat, m); }, wait + 40);
       }
-      if (Date.now() < m.holdUntil) shownText = m.content.slice(0, mark);
+      if (live && m.rowsShown < rows && !m.rowTimer) {
+        m.rowTimer = setTimeout(() => {
+          m.rowTimer = 0;
+          m.rowsShown = Math.min(rows, (m.rowsShown || 1) + 1);
+          refreshBot(chat, m);
+        }, STEP);
+      }
+      if (!m.gateDone && Date.now() < (m.gateUntil || 0)) shownText = m.content.slice(0, tail);
     }
   }
   const artsEl = $('.arts', el);
@@ -4889,6 +4902,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a715bb9178f30b1c',t:'MTc5ODUxNTA5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a715bb9178f30b1c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a715cdb73b6b9890',t:'MTc5ODUxNTgzOA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a715cdb73b6b9890',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
