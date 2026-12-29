@@ -2787,7 +2787,7 @@ function tookWords(ms) {
 function chainHTML(steps, open, live = '', thoughts, ctx) {
   if (!steps || !steps.length) return '';
   const quiet = thoughts || steps.every(s => s.kind === 'think' || s.kind === 'note');
-  const liveTag = live !== '' ? `<span class="dur live">${esc(live)}s</span>` : '';
+  const liveTag = live !== '' ? ` <span class="dur live">${esc(live)}s</span>` : '';
   if (quiet) {
     // direct, not foldable: the title, then what it thought, always in view
     const title = thoughtTitle(steps);
@@ -2961,44 +2961,20 @@ function paragraphs(str) {
 const W_ANALYSIS = /^(think|note|plan|search|web|browse|open|read|ask|question)$/;
 const W_LIST = /^\s*([-*+>|#]|\d+[.)])\s*/;
 function weaveChains(raw, synth, presentName) {
+  // One chain per reply, at the top, and it keeps growing while the work happens —
+  // thoughts first, then every step the model took, then what it presented.
   const segs = splitBody(raw || '');
   const blocks = segs.filter(s => s.type === 'chain');
-  if (blocks.length > 1) return raw;                       // the model already paced it
-  const hit = new RegExp(CHAIN_RE.source).exec(raw || '');
-  const lines = blocks.length
-    ? blocks[0].block.split('\n').map(l => l.trim()).filter(l => l && l.includes('|') && !l.startsWith('#'))
-    : (synth || []);
-  if (lines.length < 2) return raw;                        // too little to spread out
-  const textOnly = hit ? (raw.slice(0, hit.index) + '\n\n' + raw.slice(hit.index + hit[0].length)) : raw;
-  // paragraphs, with lists and tables kept whole
-  const paras = [];
-  for (const para of paragraphs(textOnly)) {
-    if (paras.length && (W_LIST.test(para) || W_LIST.test(paras[paras.length - 1]))) paras[paras.length - 1] += '\n\n' + para;
-    else paras.push(para);
-  }
-  if (paras.length < 2) return raw;
-  const verb = l => l.split('|')[0].trim().toLowerCase();
-  let head = 0;
-  while (head < lines.length && W_ANALYSIS.test(verb(lines[head]))) head++;
-  const first = head ? lines.slice(0, head) : [lines[0]];
-  const rest = head ? lines.slice(head) : lines.slice(1);
-  const isPresent = l => /^present$/i.test(verb(l));
-  // the first chain is thoughts only — reads, plans, searches. Files and commands go below.
-  const thoughts = first.filter(l => !isPresent(l) && W_ANALYSIS.test(verb(l)));
-  const work = [...first, ...rest].filter(l => !isPresent(l) && !W_ANALYSIS.test(verb(l)));
-  const slots = Math.min(paras.length, Math.min(5, Math.max(2, Math.ceil(lines.length / 2))));
-  const groups = thoughts.length ? [thoughts] : [];
-  const room = Math.max(1, thoughts.length ? slots - 1 : slots);
-  const per = Math.max(1, Math.ceil(work.length / room));
-  for (let i = 0; i < work.length && groups.length < (thoughts.length ? slots : room); i += per) groups.push(work.slice(i, i + per));
-  if (!groups.length) return raw;
-  const fence = ls => '```chain\n' + ls.join('\n') + '\n```';
-  let out = paras.map((para, i) => (i < groups.length && groups[i].length ? `${para}\n\n${fence(groups[i])}` : para)).join('\n\n').trim();
-  // the file comes last: its own little chain, sitting under the closing words
-  const presents = [...first, ...rest].filter(isPresent);
-  // no file, no chain: this one only shows up when there is something to open
-  if (presentName) out += `\n\n${fence(presents.length ? presents : [`present | ${presentName}`])}`;
-  return out + '\n';
+  const blockLines = b => String(b || '').split('\n').map(l => l.trim()).filter(l => l && l.includes('|') && !l.startsWith('#'));
+  let lines = blocks.length ? blocks.reduce((acc, b) => acc.concat(blockLines(b.block)), []) : (synth || []).slice();
+  lines = [...new Set(lines)];
+  if (!lines.length) return raw;
+  const text = segs.filter(s => s.type !== 'chain').map(s => s.text).join('\n\n').trim();
+  if (!text) return raw;                                   // nothing but steps: leave it alone
+  const isPresent = l => /^present\s*\|/i.test(l);
+  const presents = lines.filter(isPresent);
+  if (!presents.length && presentName) lines.push(`present | ${presentName}`);
+  return '```chain\n' + lines.join('\n') + '\n```\n\n' + text + '\n';
 }
 
 /* No chain block at all, but files were made? The work still gets a chain, built from
@@ -3050,7 +3026,8 @@ function chainCtx(m) {
 function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
   const artName0 = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
-  const woven = live ? text : weaveChains(text, synthChain(m), artName0);
+  // the same single chain while it streams as when it lands — it only grows
+  const woven = weaveChains(text, synthChain(m), artName0);
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
@@ -3063,16 +3040,10 @@ function bodyHTML(text, m, live) {
   let chainNo = -1;
   const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
   const chainIdxs = segs.map((s, i) => (s.type === 'chain' ? i : -1)).filter(i => i >= 0);
-  // One block in the reply, but the work has stages? Split it in two, the way Claude
-  // keeps working after the text: the thinking stays up top, the doing lands below.
-  let tail = null;
+  // One chain, one place: everything the model thought and everything it did lives in
+  // the same chain above the text, and rows simply get added as the work happens.
+  const tail = null;
   const onlyChain = chainIdxs.length === 1 ? chainIdxs[0] : -1;
-  if (!live && onlyChain >= 0) {
-    const all = parseChainSteps(segs[onlyChain].block);
-    const doingKind = x => ['create', 'edit', 'verify', 'present', 'run', 'change'].includes(x.kind);
-    const at = all.findIndex((x, i) => i > 0 && doingKind(x));
-    if (at > 0 && all.slice(at).some(doingKind)) tail = { at, steps: all };
-  }
   // while a reply streams, rows step in one at a time so the chain lands well before the words
   const rowBudget = (steps) => (live ? Math.max(1, Math.min(steps.length, m.rowsShown || 1)) : steps.length);
   const html = segs.map((s, segIdx) => {
@@ -3100,7 +3071,8 @@ function bodyHTML(text, m, live) {
     const lifted = liftCode(steps);
     const open = !!(m.chainOpen && m.chainOpen[idx]) || steps.every(x => x.kind === 'think' || x.kind === 'note');
     const isLast = segs[segs.length - 1] === s;
-    const secs = live && isLast ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
+    // a live chain always shows its live state, wherever it sits in the reply
+    const secs = live ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
     const codeOut = lifted.map(c => codeBlock(c.code, c.lang, true)).join('');
     return `<div class="chain${open ? ' open' : ''}" data-ci="${idx}">${chainHTML(steps, open, secs, false, chainCtx(m))}</div>${codeOut}`;
   }).join('');
@@ -5523,6 +5495,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717923a6f466e8d',t:'MTc5ODUzNDM3Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717923a6f466e8d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a717a666be826e8e',t:'MTc5ODUzNTE5OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a717a666be826e8e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
