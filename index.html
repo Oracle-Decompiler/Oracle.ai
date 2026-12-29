@@ -994,7 +994,8 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .thought-dur{color:var(--faint);font-size:12.5px;padding-bottom:4px}
 .thought-line{color:var(--text);font-size:13.5px;padding-top:4px;border-top:0}
 .chain-line{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;font-size:13.5px;line-height:1.45;color:var(--text);text-align:left}
-.chain-line:hover{background:var(--hover)}
+button.chain-line:hover{background:var(--hover)}
+.chain-line{cursor:default}
 .chain-line .chev{display:flex;color:var(--faint);margin-left:auto}
 .chain-line .chev svg{width:14px;height:14px;transform:rotate(-90deg);transition:transform .2s}
 .chain-row.open>.chain-line .chev svg{transform:none}
@@ -2418,6 +2419,8 @@ const attachmentsHTML = list => !list?.length ? '' : `<div class="files">${list.
   ? `<img src="${a.data}" alt="${esc(a.name)}" data-action="zoom">`
   : `<div class="file-chip">${icon('file')}<span>${esc(a.name)}</span></div>`).join('')}</div>`;
 
+const msgTime = ts => new Date(ts || Date.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
 function messageEl(chat, m) {
   const el = document.createElement('article');
   el.className = `msg ${m.role}${Date.now() - m.created < 800 ? ' fresh' : ''}`;
@@ -2428,7 +2431,7 @@ function messageEl(chat, m) {
         <div class="row"><button class="btn" data-action="cancel-edit">Cancel</button><button class="btn primary" data-action="save-edit">Send</button></div></div>`;
     } else {
       el.innerHTML = `<div class="user-col">${attachmentsHTML(m.attachments)}${m.content ? `<div class="bubble">${esc(m.content)}</div>` : ''}
-        <div class="actions"><button data-action="copy-msg" aria-label="Copy" title="Copy">${icon('copy')}</button><button data-action="edit-msg" aria-label="Edit" title="Edit and resend">${icon('edit')}</button></div></div>`;
+        <div class="actions"><span class="meta">${esc(msgTime(m.created))}</span><button data-action="retry-msg" aria-label="Send again" title="Send this again">${icon('refresh')}</button><button data-action="copy-msg" aria-label="Copy" title="Copy">${icon('copy')}</button><button data-action="edit-msg" aria-label="Edit" title="Edit and resend">${icon('edit')}</button></div></div>`;
     }
   } else {
     el.innerHTML = `<div class="avatar" data-state="idle"><span class="astep" data-step="working">${sprite('working')}</span><span class="astep" data-step="responding">${sprite('responding')}</span><span class="astep" data-step="completing">${sprite('completing')}</span><i class="idle mark"></i></div><div class="bot-col">
@@ -3212,13 +3215,21 @@ function paintBot(el, chat, m) {
     : m.cut && isLast && !live ? '<div class="cut-note"><button class="btn" data-action="continue">Continue</button>This reply hit the model’s length limit.</div>' : '');
   const actions = $('.actions', el);
   if (live) { setHTML(actions, ''); return; }
-  const model = m.meta?.model ? m.meta.model.replace(/^.*\//, '').replace(/[:-]free$/, '') : '';
-  const meta = m.meta && m.content ? [model, m.meta.via, `${(m.meta.ms / 1000).toFixed(1)}s`].filter(Boolean).join(' · ') : '';
+  // how long the answer took, in plain words — the model's name stays in the tooltip only
+  const humanTime = ms => {
+    const sec = Math.max(1, Math.round(ms / 1000));
+    if (sec < 60) return `${sec} second${sec === 1 ? '' : 's'}`;
+    const min = Math.round(sec / 60);
+    if (min < 60) return `${min} minute${min === 1 ? '' : 's'}`;
+    const hr = Math.floor(min / 60), rest = min % 60;
+    return `${hr} hour${hr === 1 ? '' : 's'}${rest ? ` ${rest} minute${rest === 1 ? '' : 's'}` : ''}`;
+  };
+  const meta = m.meta && m.content && m.meta.ms ? humanTime(m.meta.ms) : '';
   const button = (action, label, name, on = false) => `<button class="${on ? 'on' : ''}" data-action="${action}" aria-label="${label}" title="${label}">${icon(name)}</button>`;
   setHTML(actions, (m.content ? button('copy-msg', 'Copy', 'copy') + button('like', m.liked ? 'Remove like' : 'Like', 'thumb', m.liked) : '')
     + (isLast && !m.error ? button('regenerate', 'Retry', 'refresh') : '')
     + (m.content && 'speechSynthesis' in window ? button('speak', 'Read aloud', speakingId === m.id ? 'stop' : 'volume', speakingId === m.id) : '')
-    + (meta ? `<span class="meta" title="${esc(m.meta.model)}">${esc(meta)}</span>` : ''));
+    + (meta ? `<span class="meta" title="This reply took ${esc(meta)}">${esc(meta)}</span>` : ''));
 }
 
 function refreshBot(chat, m) {
@@ -4750,6 +4761,16 @@ const ACTIONS = {
   'cancel-edit': () => { state.editingId = null; renderThread(); },
   'save-edit': el => saveEdit(el.closest('.msg').dataset.id, $('textarea', el.closest('.msg')).value),
   regenerate: el => regenerate(el.closest('.msg').dataset.id),
+  'retry-msg': el => {
+    // send this message again: everything after it goes, and the reply starts over
+    const chat = current();
+    if (!chat || running.has(chat.id)) return;
+    const idx = chat.messages.findIndex(x => x.id === el.closest('.msg').dataset.id);
+    if (idx < 0) return;
+    stopSpeaking();
+    chat.messages.length = idx + 1;
+    reply(chat);
+  },
   speak: el => { const chat = current(); speak(chat, chat.messages.find(m => m.id === el.closest('.msg').dataset.id)); },
   'copy-code': el => { copyText($('code', el.closest('.codeblock')).textContent); flashDone(el, 'Copied'); },
   'download-code': el => {
@@ -5427,6 +5448,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7166ad4cabf6876',t:'MTc5ODUyMjI3NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7166ad4cabf6876',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7167f6c492ea9ac',t:'MTc5ODUyMzExNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7167f6c492ea9ac',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
