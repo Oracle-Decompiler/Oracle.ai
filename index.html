@@ -1686,7 +1686,8 @@ function codeBlock(code, lang, closed) {
   // a chain fence belongs to the chain renderer, never to the code renderer
   if (/^chain\b/.test(l)) return '';
   const previewable = closed && (['html', 'svg'].includes(l) || /^\s*(<!doctype html|<html|<svg)/i.test(code));
-  return `<div class="codeblock" data-lang="${esc(l)}"><div class="code-head"><span>${esc(lang || 'code')}</span><div>`
+  const pretty = ({ js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', ts: 'TypeScript', tsx: 'TypeScript', py: 'Python', python: 'Python', html: 'HTML', css: 'CSS', scss: 'SCSS', json: 'JSON', sh: 'Shell', bash: 'Shell', zsh: 'Shell', shell: 'Shell', md: 'Markdown', mermaid: 'Mermaid', svg: 'SVG', yml: 'YAML', yaml: 'YAML', sql: 'SQL', go: 'Go', rs: 'Rust', java: 'Java', c: 'C', cpp: 'C++', cs: 'C#', rb: 'Ruby', php: 'PHP', txt: 'Text' })[l] || (lang ? lang.charAt(0).toUpperCase() + lang.slice(1) : 'Code');
+  return `<div class="codeblock" data-lang="${esc(l)}"><div class="code-head"><span>${esc(pretty)}</span><div>`
     + (previewable ? `<button data-action="preview-code">${icon('play')}Preview</button>` : '')
     + `<button data-action="download-code" aria-label="Download code">${icon('download')}</button>`
     + `<button data-action="copy-code">${icon('copy')}Copy</button></div></div><pre><code>${highlight(code, l)}</code></pre></div>`;
@@ -2650,6 +2651,7 @@ function chainSummary(steps) {
   const tSecs = steps.filter(s => s.kind === 'think').reduce((a, s) => a + (s.secs || Math.max(2, Math.round((s.text || '').length / 20))), 0);
   if (tSecs) bits.unshift(`thought for ${tSecs}s`);
   if (!bits.length && n('note')) bits.push(n('note') === 1 ? 'worked through it' : `worked through ${n('note')} steps`);
+  if (steps.every(s => s.kind === 'present') && steps.length) return steps.length > 1 ? `Presenting ${steps.length} files` : 'Presenting a file';
   const text = bits.slice(0, 4).join(', ') || (tSecs ? `thought for ${tSecs}s` : 'showed its work');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -2683,7 +2685,7 @@ function chainRowsHTML(steps) {
       const nm = tidyName(s.name) || 'an app';
       return row(i, `Used <b class="chain-int">${esc(nm)}</b> integration`, `<p class="chain-note">${esc(nm)} was connected for this turn.</p>`);
     }
-    if (s.kind === 'present') return `<div class="chain-row" data-i="${i}"><div class="chain-line">Presented file${chip(s.file)}</div></div>`;
+    if (s.kind === 'present') return `<div class="chain-row" data-i="${i}"><button class="chain-line" data-action="present-file" data-file="${esc(s.file || '')}">Present a file${chip(s.file)}</button></div>`;
     if (s.kind === 'change') {
       const fields = s.fields.map(f => `<div class="chain-k">${esc(f.k)}</div><pre class="chain-val">${esc(f.v)}</pre>`).join('');
       const raw = `<details class="chain-raw"><summary>Raw data</summary><pre class="chain-res">${esc(JSON.stringify(Object.fromEntries(s.fields.map(f => [f.k, f.v])), null, 2))}</pre></details>`;
@@ -2708,7 +2710,58 @@ function chainHTML(steps, open, live = '') {
 }
 
 // Split a reply into text / chain segments so several chains can be shown in order.
+// step lines that fell out of a chain (a code sample ended it early) become a chain again
+const STEP_LINE = /^\s*[A-Za-z]+\s*\|/;
+const foldSteps = segs => segs.map(sg => {
+  if (sg.type !== 'text') return sg;
+  const lines = sg.text.split('\n').map(l => l.trim()).filter(Boolean);
+  const hits = lines.filter(l => STEP_LINE.test(l) && CHAIN_KINDS.test(l.split('|')[0].trim())).length;
+  return hits && hits >= Math.max(1, Math.ceil(lines.length * 0.6)) ? { type: 'chain', block: sg.text } : sg;
+});
+
+/* A code sample written inside a chain block would end the chain early and leave its
+   remaining steps stranded. Rewrite those blocks first: the steps before the sample get
+   a chain of their own, the sample becomes a plain code block, the rest carries on. */
+const FENCE_ONLY = /^```+\s*([\w+#.-]*)\s*$/;
+function normalizeFences(raw) {
+  const src = String(raw || '');
+  if (!/```[ \t]*chain\b/i.test(src)) return src;
+  const lines = src.split('\n'), out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const t = lines[i].trim();
+    const plain = /^```+\s*([\w+#.-]+)\s*$/.exec(t);
+    if (plain && !/^chain$/i.test(plain[1])) {          // an ordinary code block: copy it whole
+      out.push(lines[i++]);
+      while (i < lines.length && !/^```+\s*$/.test(lines[i].trim())) out.push(lines[i++]);
+      if (i < lines.length) out.push(lines[i++]);
+      continue;
+    }
+    if (!/^```+\s*chain\b/i.test(t)) { out.push(lines[i++]); continue; }
+    i++;                                                 // skip the chain opener
+    let steps = [];
+    const flush = () => { if (steps.some(x => x.trim())) out.push('```chain', ...steps, '```'); steps = []; };
+    while (i < lines.length) {
+      const line = lines[i], fence = FENCE_ONLY.exec(line.trim());
+      if (fence && !fence[1]) { i++; break; }            // bare fence closes the chain
+      if (fence && fence[1]) {                           // a code sample ends this stretch
+        flush();
+        out.push('```' + fence[1]);
+        i++;
+        while (i < lines.length && !/^```+\s*$/.test(lines[i].trim())) out.push(lines[i++]);
+        if (i < lines.length) out.push(lines[i++]);
+        continue;
+      }
+      steps.push(line);
+      i++;
+    }
+    flush();
+  }
+  return out.join('\n');
+}
+
 function splitBody(raw) {
+  raw = normalizeFences(raw);
   const segs = [];
   let last = 0;
   const re = new RegExp(CHAIN_RE.source, 'g');
@@ -2726,10 +2779,10 @@ function splitBody(raw) {
     if (before.trim()) segs.push({ type: 'text', text: before });
     const block = tail.slice(open.index + open[0].length).replace(/\n?```\s*$/, '');
     if (chainy(block)) segs.push({ type: 'chain', block });
-    return segs;
+    return foldSteps(segs);
   }
   if (tail.trim()) segs.push({ type: 'text', text: tail });
-  return segs;
+  return foldSteps(segs);
 }
 
 const chainEnd = text => {
@@ -2802,7 +2855,7 @@ function paragraphs(str) {
    with it — the thinking under the first paragraph, the rest spread down the answer. */
 const W_ANALYSIS = /^(think|note|plan|search|web|browse|open|read|ask|question)$/;
 const W_LIST = /^\s*([-*+>|#]|\d+[.)])\s*/;
-function weaveChains(raw, synth) {
+function weaveChains(raw, synth, presentName) {
   const segs = splitBody(raw || '');
   const blocks = segs.filter(s => s.type === 'chain');
   if (blocks.length > 1) return raw;                       // the model already paced it
@@ -2825,12 +2878,17 @@ function weaveChains(raw, synth) {
   const first = head ? lines.slice(0, head) : [lines[0]];
   const rest = head ? lines.slice(head) : lines.slice(1);
   const want = Math.min(paras.length, Math.min(5, Math.max(2, Math.ceil(lines.length / 2))));
-  const groups = [first];
+  const isPresent = l => /^present$/i.test(verb(l));
+  const groups = [first.filter(l => !isPresent(l))];
+  const body2 = rest.filter(l => !isPresent(l));
   const more = Math.max(1, want - 1);
-  const per = Math.max(1, Math.ceil(rest.length / more));
-  for (let i = 0; i < rest.length && groups.length < want; i += per) groups.push(rest.slice(i, i + per));
+  const per = Math.max(1, Math.ceil(body2.length / more));
+  for (let i = 0; i < body2.length && groups.length < want; i += per) groups.push(body2.slice(i, i + per));
   const fence = ls => '```chain\n' + ls.join('\n') + '\n```';
-  return paras.map((para, i) => (i < groups.length ? `${para}\n\n${fence(groups[i])}` : para)).join('\n\n').trim() + '\n';
+  let out = paras.map((para, i) => (i < groups.length && groups[i].length ? `${para}\n\n${fence(groups[i])}` : para)).join('\n\n').trim();
+  // the file comes last: its own little chain, sitting under the closing words
+  if (presentName) out += `\n\n${fence([`present | ${presentName}`])}`;
+  return out + '\n';
 }
 
 /* No chain block at all, but files were made? The work still gets a chain, built from
@@ -2845,9 +2903,27 @@ function synthChain(m) {
   return out;
 }
 
+/* A code sample that a model tucked into a chain step is pulled out of the fold and
+   drawn beside the chain as a normal code block, with its language on the head. */
+const CODE_IN_STEP = /```([\w+#.-]*)\n([\s\S]*?)```/;
+function liftCode(steps) {
+  const out = [];
+  for (const st of steps) {
+    for (const key of ['text', 'detail', 'response']) {
+      if (typeof st[key] !== 'string') continue;
+      const hit = CODE_IN_STEP.exec(st[key]);
+      if (!hit) continue;
+      out.push({ lang: hit[1] || 'code', code: hit[2].replace(/\s+$/, '') });
+      st[key] = st[key].replace(hit[0], '').replace(/\s*\n\s*$/, '').trim();
+    }
+  }
+  return out;
+}
+
 function bodyHTML(text, m, live) {
   // while a reply streams it stays as written; once it lands, the work is woven through it
-  const woven = live ? text : weaveChains(text, synthChain(m));
+  const artName0 = (m && m.arts && m.arts[0] && (m.arts[0].name || guessArtName?.(m.arts[0]))) || '';
+  const woven = live ? text : weaveChains(text, synthChain(m), artName0);
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
@@ -2888,17 +2964,24 @@ function bodyHTML(text, m, live) {
     }
     if (segIdx === lastChainIdx) steps = steps.slice(0, rowBudget(steps));
     if (tail && segIdx === onlyChain) steps = steps.slice(0, tail.at);
+    const lifted = liftCode(steps);
     const open = !!(m.chainOpen && m.chainOpen[idx]);
     const isLast = segs[segs.length - 1] === s;
     const secs = live && isLast ? String(Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '';
-    return `<div class="chain${open ? ' open' : ''}" data-ci="${idx}">${chainHTML(steps, open, secs)}</div>`;
+    const codeOut = lifted.map(c => codeBlock(c.code, c.lang, true)).join('');
+    return `<div class="chain${open ? ' open' : ''}" data-ci="${idx}">${chainHTML(steps, open, secs)}</div>${codeOut}`;
   }).join('');
   if (!tail) return html;
   // the second half: what the reply did, drawn under its words
-  const rest = tail.steps.slice(tail.at);
+  const all = tail.steps.slice(tail.at);
+  const rest = all.filter(x => x.kind !== 'present');
+  const presents = all.filter(x => x.kind === 'present');
   // the work chain opens itself: text first, then the full chain with every step listed
   const open2 = !(m.chainOpen && m.chainOpen[chainNo + 1] === false);
-  return html + `<div class="chain${open2 ? ' open' : ''}" data-ci="${chainNo + 1}">${chainHTML(rest, open2)}</div>`;
+  const work = rest.length ? `<div class="chain${open2 ? ' open' : ''}" data-ci="${chainNo + 1}">${chainHTML(rest, open2)}</div>` : '';
+  const open3 = !!(m.chainOpen && m.chainOpen[chainNo + 2]);
+  const pre = presents.length ? `<div class="chain${open3 ? ' open' : ''}" data-ci="${chainNo + 2}">${chainHTML(presents, open3)}</div>` : '';
+  return html + work + pre;
 }
 
 
@@ -4329,6 +4412,14 @@ const ACTIONS = {
   },
   'chain-row': el => { const row = el.closest('.chain-row'); row.classList.toggle('open'); },
   'open-art': el => openArtifact(el.dataset.msg, +el.dataset.i, false),
+  'present-file': el => {
+    const chat = current();
+    const m = [...(chat?.messages || [])].reverse().find(x => x.role !== 'user' && x.arts && x.arts.length);
+    if (!m) return;
+    let i = m.arts.findIndex(a => (a.name || '') === el.dataset.file);
+    if (i < 0) i = 0;
+    openArtifact(m.id, i, false);
+  },
   'ap-close': () => closeArtifact(),
   'ap-mode': (el) => {
     if (!apState) return;
@@ -5276,6 +5367,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a7162fadff457de5',t:'MTc5ODUxOTg1MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a7162fadff457de5',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a716400b0ee33c2d',t:'MTc5ODUyMDUyMQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a716400b0ee33c2d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
