@@ -2908,17 +2908,41 @@ function chainRowsHTML(steps, ctx) {
 }
 
 /* The head says what the chain did, in stages, never a sentence cut in half. */
+// Claude's collapsed header: name what it did, in the order it did it, then count the rest.
 function chainHeadText(steps, ctx, live, open) {
-  const n = k => steps.filter(s => s.kind === k).length;
-  const tools = steps.filter(s => TOOL_KIND.has(s.kind)).length;
-  const files = steps.filter(s => FILE_KIND.has(s.kind)).length + n('present');
-  const bits = [];
-  if (n('plan')) bits.push('planned the work');
-  if (tools) bits.push(`${tools} tool${tools === 1 ? '' : 's'}`);
-  if (files) bits.push(`${files} file${files === 1 ? '' : 's'}`);
-  if (!bits.length) bits.push('thought it through');
-  return bits.join(' · ');
+  const said = (s) => String(s.text || s.query || s.file || '').trim();
+  const phrase = s => {
+    switch (s.kind) {
+      case 'read': return 'read a file';
+      case 'write': case 'create': return `wrote ${s.file ? shortName(s.file) : 'a file'}`;
+      case 'run': case 'bash': return 'ran a command';
+      case 'search': return 'searched the web';
+      case 'remember': return 'recalled memory';
+      case 'verify': return 'checked the answer';
+      case 'file': return `presented ${s.file ? shortName(s.file) : 'a file'}`;
+      case 'present': return 'presented the files';
+      case 'note': return 'noted something';
+      case 'ask': return 'asked you a question';
+      default: return '';
+    }
+  };
+  // de-duplicate: three reads are one thing to read
+  const seen = new Set(), items = [];
+  steps.forEach(s => {
+    const ph = phrase(s);
+    if (!ph) return;
+    const key = ph.replace(/[\w.-]+\.\w+$/, '');
+    if (seen.has(key)) return;
+    seen.add(key); items.push(ph);
+  });
+  if (!items.length) return 'thought it through';
+  if (items.length === 1) return items[0].charAt(0).toUpperCase() + items[0].slice(1);
+  if (items.length === 2) return `${cap(items[0])}, ${items[1]}`;
+  const rest = items.length - 2;
+  return `${cap(items[0])}, ${items[1]}, and ${rest} more step${rest === 1 ? '' : 's'}`;
 }
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const shortName = n => String(n).split('/').pop();
 
 function chainHTML(steps, open, live = '', thoughts, ctx) {
   if (!steps || !steps.length) return '';
@@ -2929,7 +2953,9 @@ function chainHTML(steps, open, live = '', thoughts, ctx) {
   const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
   const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
   const liveTag = live !== '' ? ` <span class="dur live">${esc(live)}s</span>` : '';
-  const head = live !== '' ? `${esc(liveWord(ctx && ctx.m))}${liveTag}` : `${esc(chainHeadText(steps, ctx, live, open))} ${dur}`;
+  const htxt = chainHeadText(steps, ctx, live, open);
+  const head = live !== '' ? `${esc(liveWord(ctx && ctx.m))}${liveTag}`
+    : (htxt === 'thought it through' ? `Thought for ${dur}` : `${esc(htxt)} ${dur}`);
   return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${head}<i class="chev">${icon('chevron')}</i></button>
     <div class="chain-body"><div class="chain-inner">${agentBodyHTML(steps, ctx, live !== '')}</div></div>`;
 }
@@ -3094,6 +3120,16 @@ function weaveChains(raw, synth, presentName, reasoning) {
   // thoughts first, then every step the model took, then what it presented.
   const segs = splitBody(raw || '');
   const blocks = segs.filter(s => s.type === 'chain');
+  // The model wrote more than one chain, with words in between: that order is the point,
+  // so the chains stay exactly where they were written instead of being gathered on top.
+  const gaps = segs.filter((x, i) => x.type === 'text' && x.text.trim() && i > 0).length;
+  if (blocks.length) {
+    let out = String(raw || '');
+    const last = blocks[blocks.length - 1].block.trim();
+    const extraPresent = presentName && !new RegExp(`(^|\\n)\\s*present\\s*\\|`, 'i').test(last) ? `present | ${presentName}` : '';
+    if (extraPresent) out = out.replace(last, last + '\n' + extraPresent);
+    return out;                                        // nothing regathered, nothing moved
+  }
   const blockLines = b => String(b || '').split('\n').map(l => l.trim()).filter(l => l && l.includes('|') && !l.startsWith('#'));
   let lines = blocks.length ? blocks.reduce((acc, b) => acc.concat(blockLines(b.block)), []) : (synth || []).slice();
   lines = [...new Set(lines)];
@@ -3200,20 +3236,15 @@ function bodyHTML(text, m, live) {
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
-    const reasoned = reasoningSteps(m);
-    const thoughts = (m.chain && m.chain.length) ? m.chain : reasoned;
-    // no reasoning, no chain: an old reply must not grow an empty "Thought for 2s"
-    const top = thoughts.some(x => cleanThought(x.text))
-      ? `<div class="chain open" data-ci="0">${chainHTML(thoughts, true, live && !text ? String(Math.max(1, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))) : '', true, chainCtx(m))}</div>`
-      : '';
-    return top + renderSegment(segs.map(x => x.text || '').join(''), m, live);
+    // no work, no box: the reply just talks
+    return renderSegment(segs.map(x => x.text || '').join(''), m, live);
   }
   let chainNo = -1;
   // one row lands every beat, across the whole reply: chain after chain
   // the box keeps filling row by row even after the words land, until it is complete
   const gated = !!m.shown && ((m.shown || 1) < (m.rowsTotal || 0) || live);
   let budget = gated ? Math.max(0, m.shown) : Infinity;
-  const totalRows = () => segs.filter(x => x.type === 'chain').reduce((n, x) => n + parseChainSteps(x.block).length, 0);
+  const totalRows = () => segs.filter(x => x.type === 'chain').reduce((n, x) => n + parseChainSteps(x.block).filter(k => k.kind !== 'think').length, 0);
   const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
   const chainIdxs = segs.map((s, i) => (s.type === 'chain' ? i : -1)).filter(i => i >= 0);
   // One chain, one place: everything the model thought and everything it did lives in
@@ -3230,7 +3261,7 @@ function bodyHTML(text, m, live) {
     }
     chainNo++;
     const idx = chainNo;
-    let steps = parseChainSteps(s.block);
+    let steps = parseChainSteps(s.block).filter(x => x.kind !== 'think');
     // a presenting row only exists when a file really is presented
     if (!(m.arts && m.arts.length)) steps = steps.filter(x => x.kind !== 'present');
     // the model's reasoning joins the chain's own Thought row
@@ -3459,7 +3490,7 @@ function paintBot(el, chat, m) {
   // the reveal clock starts when the first row appears and never rewinds
   {
     // how many rows this reply has in total, and how many have been shown so far
-    const parsed = splitBody(m.content || '').filter(x => x.type === 'chain').flatMap(x => parseChainSteps(x.block));
+    const parsed = splitBody(m.content || '').filter(x => x.type === 'chain').flatMap(x => parseChainSteps(x.block).filter(k => k.kind !== 'think'));
     if (parsed.length) m.rowsTotal = parsed.length;
     if (!m.shown) m.shown = 1;
     if ((m.shown || 0) < (m.rowsTotal || 0) && !m.stepTimer) {
@@ -5761,6 +5792,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71cbf0378f4b92e',t:'MTc5ODU4ODYzNg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71cbf0378f4b92e',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71cd7d75c1efebe',t:'MTc5ODU4OTY1Mw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71cd7d75c1efebe',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
