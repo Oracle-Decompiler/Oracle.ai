@@ -13,7 +13,7 @@
 /* ───────── Charcoal theme (default) ───────── */
 :root{
   --bg:#212120; --panel:#2a2a28; --card:#232322; --elev:#2a2a28; --code:#161615; --bubble:#2f2f2c;
-  --side:#191918; --side-hover:#ffffff0f; --side-active:#ffffff1c; --acct:#2c2c29;
+  --side:#191918; --side-hover:#ffffff0a; --side-active:#ffffff14; --acct:#2c2c29;
   --line:#ffffff14; --line-2:#ffffff1f; --line-focus:#ffffff3d;
   --text:#eeece7; --strong:#ffffff; --muted:#a3a09a; --faint:#77746e; --card-text:#d6d3cd;
   --hover:#ffffff0f; --hover-2:#ffffff1c;
@@ -30,7 +30,7 @@
 /* ───────── Cool white (optional) ───────── */
 [data-theme="light"]{
   --bg:#faf9f5; --panel:#ffffff; --card:#ffffff; --elev:#ffffff; --code:#f3f1ea; --bubble:#eeebe1;
-  --side:#f0eee6; --side-hover:#1c1a1708; --side-active:#1c1a1712; --acct:#ffffff;
+  --side:#f0eee6; --side-hover:#1c1a1706; --side-active:#1c1a170f; --acct:#ffffff;
   --line:#1c1a1712; --line-2:#1c1a1720; --line-focus:#1c1a1747;
   --text:#22201d; --strong:#14120f; --muted:#6b6862; --faint:#96918a; --card-text:#3a3730;
   --hover:#1c1a170a; --hover-2:#1c1a1714;
@@ -599,6 +599,10 @@ html[data-motion="off"] .spinner{animation:spin .9s linear infinite!important}
 .sb-item.active svg{opacity:.9}
 /* the icon keeps its own space: the row never moves under the pointer */
 .sb-item span[data-icon]{background:transparent}
+/* a clicked row does not keep a background once the pointer has gone */
+.sb-item:focus,.sb-item:active{background:transparent}
+.sb-item.active:focus,.sb-item.active:active,.sb-item.sb-new.active:focus{background:var(--side-active)}
+.sb-item:focus-visible{outline:2px solid var(--line-focus);outline-offset:1px}
 .sb-label{padding:14px 10px 4px;font-size:11.5px;font-weight:500;color:var(--faint);letter-spacing:.01em}
 .chat-item{border-radius:9px}
 .chat-title{padding:7px 10px;font-size:13.5px;color:var(--text);border-radius:9px}
@@ -988,6 +992,8 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .chain.open .chain-body{grid-template-rows:1fr;opacity:1;border-width:1px;margin-top:6px}
 .chain-body.static{grid-template-rows:1fr;opacity:1;border-width:1px;margin-top:6px}
 .chain-head.static{color:var(--muted);cursor:default;pointer-events:none;padding-left:2px}
+.chain-flat .chain-head.flat{color:var(--muted);cursor:default;pointer-events:none;padding:4px 2px;font-size:13.5px}
+.chain-flat .chain-head.flat:hover{background:transparent;color:var(--muted)}
 .chain.open .chain-inner{animation:unfold .32s cubic-bezier(.32,.72,0,1) both}
 @keyframes unfold{from{opacity:.35;transform:translateY(-5px)}to{opacity:1;transform:none}}
 .ag-route .chain-line{gap:6px;color:var(--faint);font-size:12.5px}
@@ -3248,6 +3254,7 @@ function bodyHTML(text, m, live) {
   const totalRows = () => segs.filter(x => x.type === 'chain').reduce((n, x) => n + parseChainSteps(x.block).filter(k => k.kind !== 'think').length, 0);
   const lastChainIdx = segs.reduce((acc, s, i) => (s.type === 'chain' ? i : acc), -1);
   const chainIdxs = segs.map((s, i) => (s.type === 'chain' ? i : -1)).filter(i => i >= 0);
+  const firstChainIdx = chainIdxs.length ? chainIdxs[0] : -1;
   // One chain, one place: everything the model thought and everything it did lives in
   // the same chain above the text, and rows simply get added as the work happens.
   const tail = null;
@@ -3256,8 +3263,10 @@ function bodyHTML(text, m, live) {
   const rowBudget = (steps) => (live ? Math.max(1, Math.min(steps.length, m.rowsShown || 1)) : steps.length);
   const html = segs.map((s, segIdx) => {
     if (s.type === 'text') {
-      // nothing after the chain until every row of it has landed
-      if (live && segIdx > lastChainIdx && (m.rowTick || 1) < totalRows()) return '';
+      // the words never run ahead of the work: nothing after a chain until every row
+      // of every chain above it has landed
+      if (live && segs.some(x => x.type === 'chain')) return '';        // words wait for the work
+      if (segIdx > firstChainIdx && (m.shown || 1) < totalRows()) return '';
       return renderSegment(s.text, m, live);
     }
     chainNo++;
@@ -3267,7 +3276,13 @@ function bodyHTML(text, m, live) {
     if (!(m.arts && m.arts.length)) steps = steps.filter(x => x.kind !== 'present');
     // the model's reasoning joins the chain's own Thought row
     // reasoning never invents rows here: if it belonged in the chain, the weave put it there
-    if (!steps.length) return '';
+    if (!steps.length) {
+      // only thinking in this block: the line stays, so the word hands over to the chain text
+      const w = live ? liveWord(m) : (m.verb || 'Thought');
+      const sec = live ? Math.max(0, Math.round((Date.now() - (m.startedAt || Date.now())) / 1000))
+                       : Math.max(1, Math.round(((m.meta && m.meta.ms) || 1000) / 1000));
+      return `<div class="chain chain-flat"><div class="chain-head flat">${esc(w)} <span class="dur">${sec}s</span></div></div>`;
+    }
     const rowsTotal = steps.length;
     if (isFinite(budget)) {
       // the next row only appears once the one before it has landed
@@ -5796,6 +5811,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71ce8551d18651c',t:'MTc5ODU5MDMyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71ce8551d18651c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71cfa3d5881de27',t:'MTc5ODU5MTA2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71cfa3d5881de27',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
