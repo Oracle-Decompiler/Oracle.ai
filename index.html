@@ -12,10 +12,11 @@
 <style>
 /* ───────── Charcoal theme (default) ───────── */
 :root{
-  --bg:#212120; --panel:#2a2a28; --card:#232322; --elev:#2a2a28; --code:#161615; --bubble:#2f2f2c;
-  --side:#191918; --side-hover:#ffffff0a; --side-active:#ffffff14; --acct:#2c2c29;
+  /* Claude's own dark tokens: canvas #262624, sidebar #1F1E1D, composer #30302E */
+  --bg:#262624; --panel:#2c2c2a; --card:#262624; --elev:#30302e; --code:#1a1a19; --bubble:#30302e;
+  --side:#1f1e1d; --side-hover:#ffffff0d; --side-active:#ffffff1a; --acct:#30302e;
   --line:#ffffff14; --line-2:#ffffff1f; --line-focus:#ffffff3d;
-  --text:#eeece7; --strong:#ffffff; --muted:#a3a09a; --faint:#77746e; --card-text:#d6d3cd;
+  --text:#f5f4ed; --strong:#ffffff; --muted:#c2c0b6; --faint:#8f8d86; --card-text:#dedcd1;
   --hover:#ffffff0f; --hover-2:#ffffff1c;
   --btn:#ffffff; --btn-text:#000000;
   --link:#8ab4ff; --danger:#ff8079; --danger-soft:#ff807912; --danger-line:#ff807938;
@@ -635,7 +636,7 @@ html[data-motion="off"] .spinner{animation:spin .9s linear infinite!important}
 [data-theme="light"] .composer{box-shadow:0 12px 32px -20px #2b2416,0 1px 2px #1c1a170f}
 .composer:focus-within{border-color:var(--line-focus);box-shadow:0 14px 40px -20px #0007,0 0 0 3px var(--hover)}
 .card{border-radius:13px}
-.msg.assistant .avatar{width:26px;height:26px}
+.msg.assistant .avatar{width:31px;height:31px}
 .bubble{background:var(--bubble)}
 /* sidebar items drift in when the app opens */
 .drawer.enter .sb-head>*,.drawer.enter .new-btn,.drawer.enter .search,.drawer.enter .sb-item,.drawer.enter .sb-label,.drawer.enter .chat-item,.drawer.enter .acct{animation:slideIn .5s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i,0) * 26ms + 40ms)}
@@ -799,7 +800,7 @@ html[data-motion="off"] .spinner{animation:spin .9s linear infinite!important}
 .hello .ast{animation:none}
 
 /* ── Claude's three animated icons: working / responding / completing ── */
-.msg .avatar{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border:0;background:none}
+.msg .avatar{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:0;background:none}
 .avatar .astep{display:none;width:24px;height:24px}
 .avatar .astep svg{width:100%;height:100%;display:block;overflow:hidden}
 .avatar .idle{margin:0}
@@ -983,7 +984,7 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 .chain{margin:2px 0 12px;max-width:744px}
 .chain-head{display:flex;align-items:center;gap:7px;width:auto;max-width:100%;padding:4px 2px;font-size:13.5px;color:var(--muted);text-align:left;border-radius:7px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:26px;box-sizing:border-box}
 .chain-head>span,.chain-head .dur{flex:none}
-.chain-head .dur{margin-left:auto;padding-left:6px}
+.chain-head .dur{margin-left:0;padding-left:0}
 .chain-head:hover{background:var(--hover);color:var(--strong)}
 .chain-head .chev{display:flex;transition:transform .2s}
 .chain-head .chev svg{width:15px;height:15px;transform:rotate(-90deg)}
@@ -1074,7 +1075,8 @@ button.chain-line:hover{background:var(--hover)}
 [data-theme="light"] .chain-req{color:#1f7a4d}
 
 /* ═════════ Chain: file chips, live title, artifact card ═════════ */
-.chain-head .dur{color:var(--faint);font-size:12.5px;font-variant-numeric:tabular-nums}
+.chain-head .dur{color:var(--faint);font-size:12.5px;margin-left:0;font-variant-numeric:tabular-nums}
+.chain-head .cw{flex:none}
 /* words that are waiting for the chain keep their height but stay unseen */
 .md-wait{visibility:hidden;pointer-events:none;user-select:none}
 .chain-head .dur.live{animation:durBreath 1.9s ease-in-out infinite}
@@ -1135,7 +1137,7 @@ html[data-motion="off"] .art-card:hover::after{animation:none;opacity:0}
 /* The supplied icon animations: each glyph moves its own parts, nothing else. */
 [data-icon="search"],[data-icon="newtask"],[data-icon="library"],[data-icon="projects"],[data-icon="code"],[data-icon="compass"]{display:inline-flex}
 [data-icon] svg{overflow:visible}
-[data-icon="library"] .book,[data-icon="projects"] .middle,[data-icon="projects"] .top,
+[data-icon="library"] .book,[data-icon="library"] .b1,[data-icon="library"] .b2,[data-icon="library"] .b3,[data-icon="projects"] .middle,[data-icon="projects"] .top,
 [data-icon="code"] .left,[data-icon="code"] .right,[data-icon="code"] .slash,
 [data-icon="compass"] .diamond,[data-icon="compass"] .dot,[data-icon="compass"] .star,
 [data-icon="search"] .lens,[data-icon="newtask"] .pencil{
@@ -1143,8 +1145,9 @@ html[data-motion="off"] .art-card:hover::after{animation:none;opacity:0}
 /* library: the book tips */
 .sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:translateY(-2px) rotate(-16deg);transform-origin:50% 88%}
 /* the book leans on its spine, the same way projects/code/explore move their own parts */
-.sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:rotate(-14deg) translateY(-1.5px);transform-origin:50% 92%}
-.sb-item:hover [data-icon="library"] svg,.sb-new:hover [data-icon="library"] svg{animation:none}
+.sb-item:hover [data-icon="library"] .b1,.sb-new:hover [data-icon="library"] .b1{transform:translateY(-1px)}
+.sb-item:hover [data-icon="library"] .b2,.sb-new:hover [data-icon="library"] .b2{transform:translateY(-2px);transition-delay:.05s}
+.sb-item:hover [data-icon="library"] .b3,.sb-new:hover [data-icon="library"] .b3{transform:rotate(-12deg) translateY(-1px);transform-origin:50% 95%;transition-delay:.1s}
 .sb-item:hover span[data-icon],.sb-new:hover span[data-icon]{transform:scale(1.06)}
 /* projects: the plates lift away, one after the other */
 .sb-item:hover [data-icon="projects"] .middle,.sb-new:hover [data-icon="projects"] .middle{transform:translateY(-32px)}
@@ -1227,7 +1230,7 @@ html[data-motion="off"] .auth-body>*,html[data-motion="off"] .auth-brand,html[da
 .auth-keep{margin:10px 0 0;font-size:12.5px;color:var(--muted);text-align:center}
 
 /* ═════════ Artifact panel ═════════ */
-.artpanel{position:fixed;top:56px;right:0;bottom:0;width:min(46vw,640px);z-index:45;background:var(--panel);border-left:1px solid var(--line-2);box-shadow:var(--shadow-lg);display:flex;flex-direction:column;animation:apIn .32s cubic-bezier(.22,.9,.24,1)}
+.artpanel{position:fixed;top:60px;right:10px;bottom:10px;width:min(46vw,640px);z-index:45;background:var(--panel);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow-lg);display:flex;flex-direction:column;overflow:hidden;animation:apIn .32s cubic-bezier(.22,.9,.24,1)}
 @keyframes apIn{from{transform:translateX(28px);opacity:0}to{transform:none;opacity:1}}
 .ap-head{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);flex:none;background:var(--panel)}
 .ap-ic{display:grid;place-items:center;width:20px;height:20px;color:var(--muted);flex:none}
@@ -1273,7 +1276,7 @@ html[data-motion="off"] .auth-body>*,html[data-motion="off"] .auth-brand,html[da
 .ap-tools .on{background:var(--hover-2);color:var(--strong)}
 .ap-body{flex:1;overflow:auto;padding:0}
 .ap-code{margin:0;padding:14px 16px;font-family:var(--mono);font-size:12.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word;color:var(--text);tab-size:2}
-.ap-body.preview{padding:14px}
+.ap-body.preview{padding:14px 16px 16px}
 .ap-frame{width:100%;height:100%;min-height:420px;border:1px solid var(--line-2);border-radius:10px;background:#fff}
 .ap-img{display:grid;place-items:center;padding:20px;background:var(--bg);border-radius:10px;border:1px solid var(--line-2)}
 .ap-img img{max-width:100%;max-height:60vh}
@@ -1312,7 +1315,7 @@ html[data-motion="off"] .auth-body>*,html[data-motion="off"] .auth-brand,html[da
       </div>
       <div class="composer" id="composer">
         <div class="pending" id="pending" hidden></div>
-        <textarea id="input" rows="1" placeholder="How can Oracle help you today?" aria-label="Message"></textarea>
+        <textarea id="input" rows="1" placeholder="How can I help you today?" aria-label="Message"></textarea>
         <div class="row">
           <div class="tools">
             <button class="icon-btn" data-action="attach" id="plusBtn" aria-label="More" aria-haspopup="menu" title="Upload, artifacts, projects and more" data-icon="plus"></button>
@@ -1474,7 +1477,7 @@ const ICONS = {
   arrowRight:'<path d="M5 12h14M13 6l6 6-6 6"/>',
   arrowLeft:'<path d="M19 12H5M11 18l-6-6 6-6"/>',
   folder:'<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2c.7 0 1.3.3 1.8.9l1 1.1h7A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/>',
-  library:'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path class="book" fill-rule="evenodd" clip-rule="evenodd" d="M14.4021 2.64802C15.5977 2.4372 16.7381 3.23563 16.949 4.43122L18.7312 14.5416C18.942 15.7371 18.1444 16.8774 16.949 17.0884L15.4548 17.3511C14.2594 17.5618 13.1189 16.7643 12.908 15.5689L12.0515 10.7095V15.1334C12.0513 16.3473 11.0673 17.3316 9.85327 17.3316H8.33667C7.73973 17.3315 7.19954 17.0919 6.80347 16.7056C6.40733 17.0919 5.86729 17.3316 5.27026 17.3316H3.75366C2.53973 17.3315 1.5556 16.3473 1.55542 15.1334V4.86677C1.55549 3.65276 2.53966 2.6686 3.75366 2.66853H5.27026C5.86695 2.66853 6.4074 2.90664 6.80347 3.29255C7.19948 2.90662 7.74007 2.66866 8.33667 2.66853H9.85327C10.5993 2.66853 11.2576 3.04071 11.655 3.60896C11.972 3.25511 12.4048 3.00061 12.9089 2.91169L14.4021 2.64802ZM15.6394 4.66169C15.556 4.1897 15.1056 3.87452 14.6335 3.95759L13.1394 4.22126C12.6674 4.30473 12.3521 4.75503 12.4353 5.22712L14.2185 15.3375C14.3018 15.8097 14.7521 16.1248 15.2244 16.0416L16.7175 15.7779C17.1897 15.6946 17.5047 15.2452 17.4216 14.773L15.6394 4.66169ZM3.75366 3.9986C3.2742 3.99868 2.88557 4.3873 2.8855 4.86677V15.1334C2.88568 15.6127 3.27427 16.0015 3.75366 16.0015H5.27026C5.74972 16.0015 6.13825 15.6128 6.13843 15.1334V4.86677C6.13836 4.38726 5.74979 3.9986 5.27026 3.9986H3.75366ZM8.33667 3.9986C7.85737 3.99887 7.46858 4.38743 7.46851 4.86677V15.1334C7.46869 15.6126 7.85744 16.0013 8.33667 16.0015H9.85327C10.3327 16.0015 10.7213 15.6128 10.7214 15.1334V4.86677C10.7214 4.38726 10.3328 3.9986 9.85327 3.9986H8.33667Z" fill="currentColor"></path></svg>',
+  library:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect class="book b1" x="3" y="4" width="4.6" height="16" rx="1.1"/><rect class="book b2" x="9.6" y="4" width="4.6" height="16" rx="1.1"/><path class="book b3" d="M17.1 5.5l3.2.85c.54.14.86.7.72 1.24l-3.1 11.7"/></svg>',
   newtask:'<svg class="" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor" style="overflow:visible" xmlns="http://www.w3.org/2000/svg"><style> [data-icon="newtask"] .pencil { transform-box: view-box; transform-origin: 7px 13px; transition: transform .6s cubic-bezier(.45,0,.2,1); } [data-icon="newtask"]:hover .pencil, button:hover [data-icon="newtask"] .pencil, a:hover [data-icon="newtask"] .pencil { transform: translate(1px,-1px) rotate(12deg); } </style><path d="M8.16675 2.50127C8.53391 2.50127 8.83161 2.7992 8.83179 3.16631C8.83179 3.53358 8.53402 3.83135 8.16675 3.83135H5.83374C4.72836 3.83135 3.83197 4.72797 3.83179 5.8333V14.1663C3.83179 15.2718 4.72825 16.1683 5.83374 16.1683H14.1667C15.2722 16.1683 16.1687 15.2718 16.1687 14.1663V11.8333C16.1689 11.4662 16.4666 11.1683 16.8337 11.1683C17.2007 11.1684 17.4986 11.4663 17.4988 11.8333V14.1663C17.4988 16.0063 16.0068 17.4983 14.1667 17.4983H5.83374C3.99371 17.4983 2.50171 16.0063 2.50171 14.1663V5.8333C2.50189 3.99343 3.99382 2.50127 5.83374 2.50127H8.16675Z"></path><path class="pencil" fill-rule="evenodd" clip-rule="evenodd" d="M13.4265 3.10381C14.3857 2.15908 15.9276 2.16466 16.8796 3.11651C17.8339 4.07106 17.8372 5.61827 16.8865 6.57647L11.7244 11.7786C11.3005 12.2058 10.7622 12.5027 10.1746 12.6321L7.78784 13.1565C7.20661 13.2842 6.6889 12.766 6.81714 12.1849L7.34253 9.80498C7.47294 9.21426 7.77197 8.67391 8.20288 8.24932L13.4265 3.10381ZM15.9392 4.05694C15.5038 3.62172 14.7988 3.61907 14.3601 4.05108L9.13647 9.19659C8.88861 9.44077 8.71644 9.75138 8.64136 10.0911L8.28979 11.6849L9.88843 11.3333C10.2265 11.2588 10.5362 11.0878 10.78 10.8421L15.9421 5.63897C16.3769 5.20075 16.3756 4.49352 15.9392 4.05694Z"></path></svg>',
   projects:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M208,88H48a16,16,0,0,0-16,16v96a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V104A16,16,0,0,0,208,88Zm0,112H48V104H208v96Z"/><path class="middle" d="M48,64a8,8,0,0,1,8-8H200a8,8,0,0,1,0,16H56A8,8,0,0,1,48,64Z"/><path class="top" d="M64,32a8,8,0,0,1,8-8H184a8,8,0,0,1,0,16H72A8,8,0,0,1,64,32Z"/></svg>',
   compass:'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"> <!-- box --> <rect class="box" x="5" y="12" width="15" height="9" rx="2.5"/> <!-- diamond --> <path class="diamond" d="M7 3.5 9.75 6.25 7 9 4.25 6.25Z"/> <!-- dot --> <circle class="dot" cx="13.5" cy="3.5" r="1" fill="currentColor" stroke="none"/> <!-- star --> <path class="star" d="M15.5 5 16.7 7.4 19.3 7.8 17.4 9.6 17.9 12 15.5 10.9 13.1 12 13.6 9.6 11.7 7.8 14.3 7.4Z"/> </svg>',
@@ -1676,12 +1679,23 @@ let pending = [];            // attachments waiting to be sent
 let stickToBottom = true;
 
 const saveSettings = () => store.set('frost.settings', state.settings);
+/* Chats are stored per account, so signing in with Discord brings that person's own
+   history back — whoever they are, new account or old. */
+const chatsKey = (id = state.account?.id) => `frost.chats.${id || 'guest'}`;
+function loadChatsFor(id) {
+  const own = store.get(chatsKey(id), null);
+  if (Array.isArray(own)) return own;
+  // first run of this build: adopt the chats written before accounts were separated
+  const legacy = store.get('frost.chats', []);
+  if (Array.isArray(legacy) && legacy.length) { store.set(chatsKey(id), legacy); return legacy; }
+  return [];
+}
 function saveChats() {
-  if (store.set('frost.chats', state.chats)) return;
+  if (store.set(chatsKey(), state.chats)) return;
   // Storage is full: keep images only in the 3 most recent chats.
   const recent = new Set([...state.chats].sort((a, b) => b.updated - a.updated).slice(0, 3).map(c => c.id));
   const slim = state.chats.map(c => recent.has(c.id) ? c : { ...c, messages: c.messages.map(m => m.attachments?.length ? { ...m, attachments: m.attachments.map(a => a.type === 'image' ? { ...a, data: null } : a) } : m) });
-  if (!store.set('frost.chats', slim)) toast('Browser storage is full — export or delete old chats');
+  if (!store.set(chatsKey(), slim)) toast('Browser storage is full — export or delete old chats');
 }
 // Replies that were cut off by a page reload.
 state.chats.forEach(c => c.messages.forEach(m => {
@@ -2554,9 +2568,9 @@ function renderSidebar() {
 
 function renderHello() {
   const h = new Date().getHours();
-  const greet = h >= 5 && h < 12 ? 'Morning' : h >= 12 && h < 18 ? 'Afternoon' : 'Evening';
-  const name = state.settings.name.trim();
-  $('#greeting').textContent = name ? `${greet}, ${name}` : greet;
+  const greet = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
+  const name = (state.account?.name || state.settings.name || '').trim().split(/\s+/)[0];
+  $('#greeting').textContent = name ? `${greet}, ${name}` : 'How can I help you today?';
 }
 
 const attachmentsHTML = list => !list?.length ? '' : `<div class="files">${list.map(a => a.type === 'image' && a.data
@@ -3047,9 +3061,9 @@ function chainHTML(steps, open, live = '', thoughts, ctx) {
   if (r.mode === 'chat' && !hasWork) return '';
   const done = ctx && ctx.m && ctx.m.meta && ctx.m.meta.ms;
   const dur = `<span class="dur">${done ? tookWords(ctx.m.meta.ms) : (thinkSecs(steps) || 2) + 's'}</span>`;
-  const liveTag = live !== '' ? ` <span class="dur live">${esc(live)}s</span>` : '';
+  const liveTag = live !== '' ? `<span class="dur live">${esc(live)}s</span>` : '';
   const htxt = chainHeadText(steps, ctx, live, open);
-  const head = live !== '' ? `${esc(liveWord(ctx && ctx.m))}${liveTag}`
+  const head = live !== '' ? `<span class="cw">${esc(liveWord(ctx && ctx.m))}</span>${liveTag}`
     : (htxt === 'thought it through' ? `Thought for ${dur}` : `${esc(htxt)} ${dur}`);
   return `<button class="chain-head${live !== '' ? ' chain-live' : ''}" data-action="toggle-chain" aria-expanded="${open ? 'true' : 'false'}">${head}<i class="chev">${icon('chevron')}</i></button>
     <div class="chain-body"><div class="chain-inner">${agentBodyHTML(steps, ctx, live !== '')}</div></div>`;
@@ -3485,7 +3499,16 @@ function closeArtifact() {
 function patchChain(oldC, newC) {
   ['open', 'quiet'].forEach(k => { if (newC.classList.contains(k) && !oldC.classList.contains(k)) oldC.classList.add(k); });
   const oldHead = oldC.querySelector('.chain-head'), newHead = newC.querySelector('.chain-head');
-  if (oldHead && newHead && oldHead.innerHTML !== newHead.innerHTML) oldHead.innerHTML = newHead.innerHTML;
+  if (oldHead && newHead) {
+    // the live head keeps the same two spans: only their text changes, so the seconds
+    // never restart their animation and the word cannot blink
+    const ow = oldHead.querySelector('.cw'), nw = newHead.querySelector('.cw');
+    const od = oldHead.querySelector('.dur'), nd = newHead.querySelector('.dur');
+    if (ow && nw && od && nd) {
+      if (ow.textContent !== nw.textContent) ow.textContent = nw.textContent;
+      if (od.textContent !== nd.textContent) od.textContent = nd.textContent;
+    } else if (oldHead.innerHTML !== newHead.innerHTML) oldHead.innerHTML = newHead.innerHTML;
+  }
   const oldInner = oldC.querySelector('.chain-inner'), newInner = newC.querySelector('.chain-inner');
   if (!oldInner || !newInner) { oldC.replaceWith(newC); return; }
   const have = new Map([...oldInner.children].map(c => [c.dataset.k || '', c]));
@@ -5563,6 +5586,7 @@ function beginSignIn(profile) {
   if (saved?.onboard && (!profile?.id || saved.id === profile.id || saved.preview || profile.preview)) {
     state.account = saved;
     store.set('oracle.signedOut', false);
+    state.chats = loadChatsFor(saved.id);
     if (saved.name) { state.settings.name = saved.name; saveSettings(); }
     authProfile = null;
     $('#auth').hidden = true;
@@ -5716,6 +5740,8 @@ function finishOnboarding() {
   saveAccount({ ...(authProfile || {}), name, role, plan: 'Free', improve: authImprove, onboard: true, at: Date.now() });
   const firstRun = !store.get('oracle.welcomed', false);
   store.set('oracle.welcomed', true);
+  state.chats = loadChatsFor(state.account?.id);
+  state.currentId = state.chats[0]?.id || null;
   state.settings.name = name;
   saveSettings();
   $('#auth').hidden = true;
@@ -5919,6 +5945,6 @@ function init() {
 }
 init();
 </script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a72f6bd1aedf35a9',t:'MTc5ODc4NDQ1OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a72f6bd1aedf35a9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a72f83ef3ad78d02',t:'MTc5ODc4NTQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a72f83ef3ad78d02',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
 </html>
