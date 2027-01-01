@@ -1142,8 +1142,9 @@ html[data-motion="off"] .art-card:hover::after{animation:none;opacity:0}
   transform-box:fill-box;transform-origin:center;transition:transform .6s cubic-bezier(.45,0,.2,1)}
 /* library: the book tips */
 .sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:translateY(-2px) rotate(-16deg);transform-origin:50% 88%}
-.sb-item:hover [data-icon="library"] svg,.sb-new:hover [data-icon="library"] svg{animation:bookBob .55s cubic-bezier(.34,1.56,.64,1)}
-@keyframes bookBob{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-2.5px) rotate(-7deg)}70%{transform:translateY(1px) rotate(3deg)}100%{transform:translateY(0) rotate(0)}}
+/* the book leans on its spine, the same way projects/code/explore move their own parts */
+.sb-item:hover [data-icon="library"] .book,.sb-new:hover [data-icon="library"] .book{transform:rotate(-14deg) translateY(-1.5px);transform-origin:50% 92%}
+.sb-item:hover [data-icon="library"] svg,.sb-new:hover [data-icon="library"] svg{animation:none}
 .sb-item:hover span[data-icon],.sb-new:hover span[data-icon]{transform:scale(1.06)}
 /* projects: the plates lift away, one after the other */
 .sb-item:hover [data-icon="projects"] .middle,.sb-new:hover [data-icon="projects"] .middle{transform:translateY(-32px)}
@@ -2025,14 +2026,13 @@ function systemPrompt() {
     instructions.trim() && `The user's own instructions: ${instructions.trim()}`,
     state.account?.role && `The user's role is ${state.account.role}.`,
     state.settings.webSearch !== false && 'Web search is on in the composer. You cannot browse, so when a question needs live facts, say what you know and note it may be out of date.',
-    state.settings.smartChain !== false && routePrompt(state.chatAsk || ''),
     handoffPrompt(),
     `Effort: ${effortKey()}. ${({ low: 'Keep it brisk — answer, don\'t linger.',
       medium: 'Balance speed and thoroughness.',
       high: 'Think harder: outline first, then build, check your work, then answer.',
       extra: 'Work thoroughly: plan, build, check the result, then present the file. Long builds are welcome.',
       max: 'You are the strongest model available for this task. Slow down, reason the whole problem through, then build a complete, production-quality result — multiple files if it helps, checked for errors before you present it. Take as many steps as the work needs.' })[effortKey()]}`,
-    state.settings.smartChain !== false && 'Show your work as you go, with one or more fenced chain blocks (use a new block each time the work changes stage, then keep writing):\n```chain\nread | SKILL.md | Read the design guidance\nintegration | Claude Docs\nthink | Settled the layout | Two cards, one side panel.\nnote | Picking the spacing | Tight, Claude-like gaps.\nrun | python3 -c "print(39*34)" | 1326\nsearch | react 19 use hook | Found the docs page.\ncreate | App.jsx | the React component\nedit | styles.css | tightened the spacing\nchange | Name | Chain Style Design\nchange | Markdown | # Chain Style Design\npresent | App.jsx\n```\nLine types: think, read, create, edit, present, run, search, integration, change, note. Never use think lines inside a block: a block holds only steps that actually did something (read, run, create, edit, verify, search, browse, present, note). 2 to 5 lines per block, only steps that mattered. Prompt chaining: never do a complex job in one pass. Break it into sequential steps and run them in order, letting each step teach the next — outline, build the first piece, check it against the brief, fix what is weak, then continue. Each step gets its own short chain block, and a step is only finished once you have checked it. For a long answer, write a SHORT chain block, then a paragraph of text, then another chain block, then more text — text, chain, text, chain, all the way down the reply, so each stretch of writing is followed by the steps that go with it. Three to six blocks in a long answer, one or two lines each. Never put two blocks next to each other: there is always a line of text between them, and always words before the first block and after the last one. More verbs: verify | the page renders correctly | No console errors, browse | the docs page | Found the API shape, fix | app.js | Fixed the listener, ask | Do you want dark mode too. The app draws each block as its own chain and hides the block.',
+    // no chain instructions: the app answers in words unless the model writes its own block
     state.settings.memory !== false && (() => {
       const past = state.chats.filter(c => c.messages.length).slice(0, 3).map(c => c.title);
       return past.length ? `Memory is on. Recent chats on this device: ${past.join('; ')}.` : 'Memory is on.';
@@ -2157,6 +2157,7 @@ async function runRoute(route, messages, { signal, onDelta }) {
       clearTimeout(timer);
       const reasoning = msg.reasoning || msg.reasoning_content;
       if (reasoning) onDelta({ reasoning });
+      (msg.tool_calls || []).forEach(tc => onDelta({ toolCall: { name: tc.function?.name || 'tool', args: tc.function?.arguments || '' } }));
       if (msg.content) { answered = true; await typeOut(msg.content, onDelta, ctrl.signal); }
     } else {
       const reader = res.body.getReader();
@@ -2181,6 +2182,13 @@ async function runRoute(route, messages, { signal, onDelta }) {
           if (!d) continue;
           const reasoning = d.reasoning || d.reasoning_content;
           if (d.content) answered = true;
+          if (Array.isArray(d.tool_calls)) {
+            d.tool_calls.forEach(tc => {
+              const fn = tc.function || {};
+              if (typeof fn.name === 'string' && fn.name) answered = true;
+              onDelta({ toolCall: { name: fn.name || '', args: fn.arguments || '', index: tc.index } });
+            });
+          }
           if (d.content || reasoning) onDelta({ content: d.content || '', reasoning: typeof reasoning === 'string' ? reasoning : '' });
         }
         if (done) break;
@@ -2291,6 +2299,14 @@ async function generate(chat, bot, { resume = false } = {}) {
       const result = await runRoute(route, history, {
         signal: ctrl.signal,
         onDelta(d) {
+          if (d.toolCall) {
+            bot.toolCalls = bot.toolCalls || [];
+            const tc = d.toolCall;
+            const slot = tc.index !== undefined ? bot.toolCalls.find(x => x.index === tc.index) : null;
+            if (slot) { if (tc.name) slot.name = tc.name; slot.args = (slot.args || '') + (tc.args || ''); }
+            else bot.toolCalls.push({ index: tc.index ?? bot.toolCalls.length, name: tc.name, args: tc.args || '' });
+            schedulePaint(chat, bot);
+          }
           if (d.content) raw += d.content;
           if (d.reasoning) reasoning += d.reasoning;
           const split = splitThink(raw);
@@ -2350,7 +2366,7 @@ async function generate(chat, bot, { resume = false } = {}) {
     const blocks = [...String(bot.content).matchAll(new RegExp(CHAIN_RE.source, 'g'))];
     const modelSteps = blocks.length ? parseChainSteps(blocks[0][1]) : [];
     const seen = new Set(modelSteps.map(x => x.kind + ':' + (x.file || x.request || '')));
-    const auto = autoChainSteps(chat, bot).filter(x => !seen.has(x.kind + ':' + (x.file || '')));
+    const auto = [];
     const uniq = new Set();
     bot.chain = [...auto, ...modelSteps].filter(st => {
       if (st.kind !== 'read' && st.kind !== 'create' && st.kind !== 'present') return true;
@@ -2889,11 +2905,11 @@ function routePrompt(ask) {
 /* ═══════════════ The agent chain ═══════════════
    One collapsible box per reply, modelled on the ten stages:
    plan → act (tool) → observe → adjust → verify → answer → remember.            */
-const TOOL_KIND = new Set(['run', 'search', 'browse', 'read', 'integration']);
+const TOOL_KIND = new Set(['run', 'search', 'browse', 'read', 'integration', 'tool']);
 const FILE_KIND = new Set(['create', 'edit', 'change', 'file']);
-const toolName = s => (s.kind === 'run' ? 'run_code' : s.kind === 'search' ? 'search_web' : s.kind === 'browse' ? 'open_page'
+const toolName = s => s.tool || (s.kind === 'run' ? 'run_code' : s.kind === 'search' ? 'search_web' : s.kind === 'browse' ? 'open_page'
   : s.kind === 'read' ? 'read_file' : s.kind === 'integration' ? 'connect_app' : 'tool');
-const toolArg = s => s.request || s.query || s.file || '';
+const toolArg = s => s.arg || s.request || s.query || s.file || '';
 const failed = s => /\b(error|failed|fail|traceback|exception|typeerror|syntaxerror|cannot read|not found)\b/i.test(String(s.response || '')) || /exit code [1-9]\d*/i.test(String(s.response || ''));
 
 function planHTML(steps, progress, fresh) {
@@ -2990,6 +3006,7 @@ function chainHeadText(steps, ctx, live, open) {
   const said = (s) => String(s.text || s.query || s.file || '').trim();
   const phrase = s => {
     switch (s.kind) {
+      case 'tool': return s.tool ? `ran ${s.tool}` : 'ran a tool';
       case 'read': return 'read a file';
       case 'write': case 'create': return `wrote ${s.file ? shortName(s.file) : 'a file'}`;
       case 'run': case 'bash': return 'ran a command';
@@ -3024,6 +3041,7 @@ const shortName = n => String(n).split('/').pop();
 function chainHTML(steps, open, live = '', thoughts, ctx) {
   if (!steps || !steps.length) return '';
   // talk is not work: a chat-route reply with no tools or files gets no box at all
+  if (state.settings.smartChain === false) return '';
   const r = routeChains((ctx && ctx.ask) || '');
   const hasWork = steps.some(s => TOOL_KIND.has(s.kind) || FILE_KIND.has(s.kind) || s.kind === 'verify' || s.kind === 'plan');
   if (r.mode === 'chat' && !hasWork) return '';
@@ -3192,7 +3210,10 @@ function paragraphs(str) {
    with it — the thinking under the first paragraph, the rest spread down the answer. */
 const W_ANALYSIS = /^(think|note|plan|search|web|browse|open|read|ask|question)$/;
 const W_LIST = /^\s*([-*+>|#]|\d+[.)])\s*/;
-function weaveChains(raw, synth, presentName, reasoning) {
+function weaveChains(raw) {
+  return String(raw || '');       // the model's own text, untouched
+}
+function weaveChainsOff(raw, synth, presentName, reasoning) {
   // One chain per reply, at the top, and it keeps growing while the work happens —
   // thoughts first, then every step the model took, then what it presented.
   const segs = splitBody(raw || '');
@@ -3295,7 +3316,8 @@ function bodyHTML(text, m, live) {
   const fences = ((text || '').match(/```/g) || []).length;
   const midFence = fences % 2 === 1;
   const skipWeave = live && (midFence || (text || '').length > 6000);
-  let woven = skipWeave ? text : weaveChains(text, synthChain(m), artName0, (m && m.reasoning) || '');
+  // the reply is shown exactly as the model wrote it: no weaving, no invented steps
+  let woven = skipWeave ? text : weaveChains(text, null, '', '');
   // while it streams there may be only the model's own chain block: the thoughts still
   // belong on top of the reply, so they are put there straight away
   const firstSegs = splitBody(woven || '');
@@ -3313,8 +3335,11 @@ function bodyHTML(text, m, live) {
   const segs = splitBody(woven || '');
   const hasChain = segs.some(s => s.type === 'chain');
   if (!hasChain) {
-    // no work, no box: the reply just talks
-    return renderSegment(segs.map(x => x.text || '').join(''), m, live);
+    // no chain of its own — but the model may still have called its own tools: those are
+    // its work, not ours, so they get a box of their own above the words
+    const tc = (m.toolCalls || []).filter(c => c.name).map(c => ({ kind: 'tool', tool: c.name, arg: c.args || '' }));
+    const box = tc.length ? `<div class="chain open" data-ci="0">${chainHTML(tc, true, '', false, chainCtx(m))}</div>` : '';
+    return box + renderSegment(segs.map(x => x.text || '').join(''), m, live);
   }
   let chainNo = -1;
   // one row lands every beat, across the whole reply: chain after chain
@@ -4202,7 +4227,7 @@ function renderSettings() {
     capabilities: `<h3>Capabilities</h3>
       ${setRow('Web search', 'The composer toggle. Oracle cannot browse, so live facts are flagged as possibly out of date.', setSwitch('webSearch', s.webSearch !== false))}
       ${setRow('Memory from chat history', 'Your recent chats are summarised into the system prompt.', setSwitch('memory', s.memory !== false))}
-      ${setRow('Show the chain', 'Draws the work as Thought / Read / Created rows instead of a code block.', setSwitch('smartChain', s.smartChain !== false))}
+      ${setRow('Model’s own chain', 'When a model writes its own chain block or calls a tool, draw it as rows instead of raw text.', setSwitch('smartChain', s.smartChain !== false))}
       ${setRow('Artifacts', 'Long code becomes a card you can open, copy or download.', '<span class="set-pill">Always on</span>')}`,
     notifications: `<h3>Notifications</h3>
       ${setRow('In-app messages', 'Short confirmations like "Copied to clipboard".', setSwitch('toasts', s.toasts !== false))}
@@ -5895,5 +5920,5 @@ function init() {
 init();
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a72f6bd1aedf35a9',t:'MTc5ODc4NDQ1OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a72f6bd1aedf35a9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
