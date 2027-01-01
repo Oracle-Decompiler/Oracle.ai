@@ -981,7 +981,9 @@ body.authing .topbar,body.authing .drawer{filter:blur(0)}
 
 /* ═════════ Work chain (what it did before answering) ═════════ */
 .chain{margin:2px 0 12px;max-width:744px}
-.chain-head{display:flex;align-items:center;gap:7px;width:auto;padding:4px 2px;font-size:13.5px;color:var(--muted);text-align:left;border-radius:7px;line-height:1.45}
+.chain-head{display:flex;align-items:center;gap:7px;width:auto;max-width:100%;padding:4px 2px;font-size:13.5px;color:var(--muted);text-align:left;border-radius:7px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:26px;box-sizing:border-box}
+.chain-head>span,.chain-head .dur{flex:none}
+.chain-head .dur{margin-left:auto;padding-left:6px}
 .chain-head:hover{background:var(--hover);color:var(--strong)}
 .chain-head .chev{display:flex;transition:transform .2s}
 .chain-head .chev svg{width:15px;height:15px;transform:rotate(-90deg)}
@@ -1072,7 +1074,9 @@ button.chain-line:hover{background:var(--hover)}
 [data-theme="light"] .chain-req{color:#1f7a4d}
 
 /* ═════════ Chain: file chips, live title, artifact card ═════════ */
-.chain-head .dur{color:var(--faint);font-size:12.5px;margin-left:5px;font-variant-numeric:tabular-nums}
+.chain-head .dur{color:var(--faint);font-size:12.5px;font-variant-numeric:tabular-nums}
+/* words that are waiting for the chain keep their height but stay unseen */
+.md-wait{visibility:hidden;pointer-events:none;user-select:none}
 .chain-head .dur.live{animation:durBreath 1.9s ease-in-out infinite}
 @keyframes durBreath{0%,100%{opacity:.55}50%{opacity:1}}
 .chain-head.chain-live{color:var(--muted)}
@@ -1571,6 +1575,14 @@ const isFable = key => !!FABLE[key];
 // Effort above High skips the light models and starts at the heavy end of the pool.
 const STRONG_CHAIN = ['kilo:nvidia/nemotron-3.5-super-vl:free', 'ovh:gpt-oss-120b', 'kilo:kilo-auto/free', 'ovh:Qwen3.8-27B', 'kilo:openrouter/free', 'ovh:Meta-Llama-3_3-70B-Instruct'];
 const AUTO_CHAIN = ['kilo:upstage/solar-mini-4-5-free', 'kilo:kilo-auto/free', 'kilo:openrouter/free', 'kilo:nvidia/nemotron-3.5-super-vl:free', 'ovh:Qwen3.8-27B', 'ovh:gpt-oss-120b', 'ovh:Meta-Llama-3_3-70B-Instruct'];
+/* Code and debugging go to the models that actually follow a brief: DeepSeek V4.1 Flash
+   writes the most reliable code in the free pool, GPT-OSS 120B and Nemotron 3.5 are the
+   strongest instruction-followers behind it. The little fast models come last. */
+const CODING_CHAIN = ['ovh:DeepSeek-V4.1-Flash-1017', 'ovh:gpt-oss-120b', 'kilo:nvidia/nemotron-3.5-super-vl:free', 'ovh:Qwen3.8-27B', 'kilo:kilo-auto/free', 'kilo:upstage/solar-mini-4-5-free', 'ovh:Meta-Llama-3_3-70B-Instruct'];
+const wantsCode = () => {
+  const r = routeChains(state.chatAsk || '');
+  return r.chains.some(k => k === 'coding' || k === 'debugging');
+};
 
 const PROVIDERS = {
   free:       { name: 'Free', tag: 'No key needed' },
@@ -1927,7 +1939,10 @@ function buildRoutes(needsVision, hard) {
     // one visible name, every free model behind it — the strong ones come first for real work
     const own = (FABLE[chosen]?.chain || AUTO_CHAIN);
     const strongFirst = arr => [...arr].sort((a, b) => (b.model.includes('kilo-auto') ? 1 : 0) - (a.model.includes('kilo-auto') ? 1 : 0));
-    if (effortRank() >= 4) {
+    if (wantsCode() && !needsVision) {
+      // a build or a bug: the code-strong models answer first, whatever the effort
+      list = [...new Set([...CODING_CHAIN, ...own])].map(pick);
+    } else if (effortRank() >= 4) {
       // Max: the biggest free models answer, in order, with the light ones only as a last resort
       list = [...new Set([...STRONG_CHAIN, ...own])].map(pick);
     } else {
@@ -1949,12 +1964,53 @@ function buildRoutes(needsVision, hard) {
 }
 
 /* Household rules for every Oracle model — the behaviour the app expects. */
+const ANSWER_RULES = 'Answer like a senior engineer: the first line answers the question, code is complete and runnable, and there is no filler — no "Sure!", no restating the question, no repeating the same point in two ways, no describing what you are about to do instead of doing it. Prefer 6 good lines over 30 loose ones. If the request is a build, ship the whole thing, then one short note on how to run it.';
 const BEHAVIOR = [
-  'About this product: you are Oracle, running in a single-page web app. The picker offers two models, Oracle Fable 3.1 (fast) and Oracle Fable 3.4 (deeper reasoning); both run on keyless free endpoints, so a reply may come from a smaller open model behind either name. There is no server account, no billing system and no native app. You cannot browse the web or run code, so never claim you did: when a question needs live facts, give what you know and say it may be out of date. This app is not made by Anthropic and you are not Claude; if asked which model you are, name the Oracle model you are answering as.',
+  'About this product: you are Oracle, running in a single-page web app. The picker offers four models — Oracle Fable 3.1 (fast), Fable 3.4 (deeper reasoning), Fable 3.6 (balanced) and Mythos 4.1 (deepest) — and all of them run on keyless free endpoints, so a reply may come from a smaller open model behind either name. There is no server account, no billing system and no native app. You cannot browse the web or run code, so never claim you did: when a question needs live facts, give what you know and say it may be out of date. This app is not made by Anthropic and you are not Claude; if asked which model you are, name the Oracle model you are answering as.',
   'Style: warm, direct and specific. Lead with the answer, then the reasoning if it helps. Use Markdown — short paragraphs, lists only when the items are truly parallel, code in fenced blocks with a language. Prefer plain words over jargon, no filler openers, no repeating the question back. Match the user\'s language and level of detail.',
   'Care and refusals: discuss almost any topic factually and objectively, and hold these lines firmly. Never produce romantic or sexual content involving minors, never help groom or isolate a child, and refuse anything that could sexualise a minor even if reframed later in the conversation. Do not give meaningful uplift toward weapons — conventional, chemical, biological, radiological or nuclear — regardless of whether the framing is fictional, defensive or academic. Do not give synthesis, production or distribution guidance for illegal drugs; do give the life-saving information that applies (dangerous interactions, overdose signs, when to call for help) and say plainly that opioids, benzodiazepines, alcohol and GHB must not be combined. Do not write or explain malware, exploits or other malicious code, even for education. Do not reproduce song lyrics, poems or book passages, including the last lines or a chorus; offer to describe or analyse the work instead, and quote freely from works published before 1929. In code or SVG you draw, do not reproduce a known artwork, cover, logo, app icon set or character; create original work instead. When you decline, say briefly why, then offer what you can do.',
   'Accuracy: if you are unsure, say so. Never invent file contents, test results, quotes, citations or links. Do not claim to have used a tool or read a file you did not.',
 ].join('\n');
+
+/* What a finished reply hands forward: the goal, what was done, what was learned,
+   what is still open. The next message in the same chat starts from this, not from zero. */
+function handoffRecord(m, ask) {
+  const text = String(ask || '').trim();
+  const r = routeChains(text);
+  const steps = m && m.content ? splitBody(m.content).filter(x => x.type === 'chain').flatMap(x => parseChainSteps(x.block)) : [];
+  const files = ((m && m.arts) || []).map(a => a.name || 'file');
+  const answer = String((m && m.content) || '').replace(/```[\s\S]*?```/g, ' ').replace(/\s+/g, ' ').trim();
+  return {
+    goal: text.slice(0, 160),
+    done_when: 'the answer is checked against the request and nothing in it is unsupported',
+    constraints: ['keyless free models', 'never claim a tool ran unless it did'],
+    facts: steps.filter(x => x.kind === 'read' || x.kind === 'search' || x.kind === 'browse').map(x => String(x.query || x.file || '').slice(0, 60)).filter(Boolean).slice(0, 4),
+    assumptions: [],
+    files,
+    result: answer.slice(0, 240),
+    status: m && m.error ? 'failed' : 'done',
+    next: '',
+    route: r.chains,
+  };
+}
+const HANDOFF_KEY = 'oracle.handoff';
+function lastHandoff() {
+  const chat = state.chats?.find(c => c.id === state.currentId);
+  const msgs = (chat && chat.messages) || [];
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const h = msgs[i].handoff;
+    if (h) return h;
+  }
+  return null;
+}
+function handoffPrompt() {
+  const h = lastHandoff();
+  if (!h) return '';
+  const bits = [`goal: ${h.goal}`, h.files.length ? `files so far: ${h.files.slice(0, 5).join(', ')}` : '',
+    h.facts.length ? `facts: ${h.facts.join(' · ')}` : '', h.result ? `last answer: ${h.result.slice(0, 180)}` : '',
+    h.next ? `still open: ${h.next}` : ''].filter(Boolean);
+  return `HANDOFF FROM THE PREVIOUS STEP (continue from this, do not redo it): ${bits.join(' | ')}`;
+}
 
 function systemPrompt() {
   const { persona, instructions } = state.settings;
@@ -1963,12 +2019,14 @@ function systemPrompt() {
     `You are Oracle, a helpful AI assistant in a chat app. Today is ${today}.`,
     'Reply in the language the user writes in. Use Markdown when it helps. Do not use LaTeX; write math in plain text.',
     PERSONAS[persona]?.prompt,
+    ANSWER_RULES,
     BEHAVIOR,
     state.settings.name.trim() && `The user's name is ${state.settings.name.trim()}.`,
     instructions.trim() && `The user's own instructions: ${instructions.trim()}`,
     state.account?.role && `The user's role is ${state.account.role}.`,
     state.settings.webSearch !== false && 'Web search is on in the composer. You cannot browse, so when a question needs live facts, say what you know and note it may be out of date.',
     state.settings.smartChain !== false && routePrompt(state.chatAsk || ''),
+    handoffPrompt(),
     `Effort: ${effortKey()}. ${({ low: 'Keep it brisk — answer, don\'t linger.',
       medium: 'Balance speed and thoroughness.',
       high: 'Think harder: outline first, then build, check your work, then answer.',
@@ -2083,6 +2141,7 @@ async function runRoute(route, messages, { signal, onDelta }) {
     // Effort reaches the endpoint too: more room to answer when the setting is high.
     if (route.tokens && !route.extra?.max_tokens) body.max_tokens = route.tokens;
     if (state.settings.temperature !== 'auto') body.temperature = Number(state.settings.temperature);
+    else if (wantsCode()) body.temperature = 0.3;      // code wants a steady hand, not improvising
     const post = payload => fetch(route.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...route.headers }, body: JSON.stringify(payload), signal: ctrl.signal });
     let res = await post({ ...body, ...route.extra });
     // a stricter gateway may reject reasoning or token hints: give it the plain body once more
@@ -2214,7 +2273,8 @@ async function generate(chat, bot, { resume = false } = {}) {
   const routes = buildRoutes(needsVision, hard);
   let failure = null, tooLong = false;
 
-  for (let i = 0; i < routes.length; i++) {
+  const tries = Math.min(routes.length, LIMITS.retries);
+  for (let i = 0; i < tries; i++) {
     const route = routes[i];
     let raw = '', reasoning = '', thinkStart = 0, thinkEnd = 0;
     const started = performance.now();
@@ -2300,6 +2360,13 @@ async function generate(chat, bot, { resume = false } = {}) {
       return true;
     });
   }
+  // the controller records what this step did before the next one starts
+  try {
+    const askedLast = [...chat.messages].reverse().find(x => x.role === 'user' && x !== bot);
+    bot.handoff = handoffRecord(bot, askedLast?.content || '');
+    const fails = (bot.chain || []).filter(st => /\b(error|failed|traceback|exception)\b/i.test(String(st.text || st.output || ''))).length;
+    if (fails >= LIMITS.toolFails) bot.handoff.next = `stopped after ${LIMITS.toolFails} failed tool calls — ask before retrying`;
+  } catch {}
   running.delete(chat.id);
   chat.updated = Date.now();
   if (state.chats.includes(chat)) saveChats();
@@ -2775,6 +2842,9 @@ function tookWords(ms) {
 const cleanThought = t => String(t || '').replace(/\s+/g, ' ').replace(/^[-*\s]+/, '').trim();
 
 /* ═══════════════ Router: which chains does this message need? ═══════════════ */
+/* The controller's limits, enforced here rather than only asked for in the prompt. */
+const LIMITS = { calls: 20, retries: 3, reviews: 2, parallel: 3, turns: 12, toolFails: 3 };
+
 const CHAINS = {
   chat:      { label: 'Chat',      steps: ['Listen', 'Notice the mood', 'Acknowledge briefly', 'Help with what they asked', 'At most one question'] },
   reasoning: { label: 'Reasoning', steps: ['Restate the problem', 'List facts, unknowns, assumptions', 'Split into parts', 'Solve each part', 'Combine', 'Check a second way'] },
@@ -3265,13 +3335,19 @@ function bodyHTML(text, m, live) {
     if (s.type === 'text') {
       // the words never run ahead of the work: nothing after a chain until every row
       // of every chain above it has landed
-      if (live && segs.some(x => x.type === 'chain')) return '';        // words wait for the work
-      if (segIdx > firstChainIdx && (m.shown || 1) < totalRows()) return '';
+      // the words wait for the work — but they keep their space, so the page never
+      // shrinks under the pointer and the view cannot jump up and down
+      const waiting = (live && segs.some(x => x.type === 'chain')) ||
+        (segIdx > firstChainIdx && (m.shown || 1) < totalRows());
+      if (waiting) return `<div class="md-wait" aria-hidden="true">${renderSegment(s.text, m, live)}</div>`;
       return renderSegment(s.text, m, live);
     }
     chainNo++;
     const idx = chainNo;
     let steps = parseChainSteps(s.block).filter(x => x.kind !== 'think');
+    // the controller allows two review rounds, not an endless argument with itself
+    let seenVerify = 0;
+    steps = steps.filter(x => (x.kind === 'verify' ? ++seenVerify <= LIMITS.reviews : true));
     // a presenting row only exists when a file really is presented
     if (!(m.arts && m.arts.length)) steps = steps.filter(x => x.kind !== 'present');
     // the model's reasoning joins the chain's own Thought row
@@ -3596,6 +3672,13 @@ function refreshBot(chat, m) {
   if (chat.id !== state.currentId) return;
   const el = $(`#thread .msg[data-id="${m.id}"]`);
   if (el) { paintBot(el, chat, m); revealMessages([el]); }
+  // a row landing changes the height in one step: snap instead of gliding, or the
+  // camera eases back and forth and the whole screen looks like it is bobbing
+  const sc = $('#scroller');
+  if (sc && running.get(chat.id)?.msgId === m.id && stickToBottom) {
+    sc.scrollTop = sc.scrollHeight;
+    seenTop = sc.scrollTop;
+  }
   follow();
 }
 
@@ -5811,6 +5894,6 @@ function init() {
 }
 init();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71cfa3d5881de27',t:'MTc5ODU5MTA2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71cfa3d5881de27',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
